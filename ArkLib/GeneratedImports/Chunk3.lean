@@ -5,6 +5,12 @@ Authors: Chung Thai Nguyen, Yuxi Zheng, Michele Orrù
 -/
 module
 
+public import ArkLib.ProofSystem.Fri.Spec.Extraction.DriverCost
+public import ArkLib.ProofSystem.Fri.Spec.Extraction.ExtractCost
+public import ArkLib.ProofSystem.Fri.Spec.Extraction.FullCost
+public import ArkLib.ProofSystem.Fri.Spec.Extraction.Generator
+public import ArkLib.ProofSystem.Fri.Spec.Extraction.GeneratorBudget
+public import ArkLib.ProofSystem.Fri.Spec.Extraction.GeneratorCost
 public import ArkLib.ProofSystem.Fri.Spec.Extraction.LoopCost
 public import ArkLib.ProofSystem.Fri.Spec.Extraction.NextValue
 public import ArkLib.ProofSystem.Fri.Spec.Extraction.Prepare

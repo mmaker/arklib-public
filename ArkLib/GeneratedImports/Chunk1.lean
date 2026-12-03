@@ -665,6 +665,7 @@ public import ArkLib.Data.Finset.WeightedSimplex.FloorTransfer
 public import ArkLib.Data.Finset.WeightedSimplex.Moments
 public import ArkLib.Data.Finset.WeightedSimplex.RankIntegral
 public import ArkLib.Data.Finset.WeightedSimplex.Variance
+public import ArkLib.Data.Hash.DuplexSponge.Initialization
 public import ArkLib.Data.Hash.Poseidon2
 public import ArkLib.Data.Lattices.CyclotomicRing.Core
 public import ArkLib.Data.Lattices.CyclotomicRing.Core.Basic
@@ -684,7 +685,6 @@ public import ArkLib.Data.Lattices.CyclotomicRing.NormBounds.MicciancioYoung
 public import ArkLib.Data.Lattices.CyclotomicRing.Norms
 public import ArkLib.Data.Lattices.CyclotomicRing.PowTwo
 public import ArkLib.Data.Lattices.CyclotomicRing.QuotientLift
-public import ArkLib.Data.Lattices.CyclotomicRing.Rq
 
 /-!
 # Generated ArkLib import chunk

@@ -5,6 +5,7 @@ Authors: Chung Thai Nguyen, Yuxi Zheng, Michele Orrù
 -/
 module
 
+public import ArkLib.Data.Lattices.CyclotomicRing.Rq
 public import ArkLib.Data.Lattices.CyclotomicRing.Subfield
 public import ArkLib.Data.Lattices.CyclotomicRing.Subfield.Basis
 public import ArkLib.Data.Lattices.CyclotomicRing.Subfield.Bijectivity
@@ -309,6 +310,7 @@ public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Construction
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Defs
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Execution
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Execution.LazySampling
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.InitialObject
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Nondegeneracy
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.Adaptive
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.CapacityBounds
@@ -580,7 +582,9 @@ public import
   ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.D2SRateOnlyMonitor.Observer
 public import
   ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.D2SRateOnlyMonitor.RawStep
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.KnowledgeSoundness
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.Lookahead
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.PrivateCoins
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.ProverTransform
 public import
   ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.ProverTransform.D2SAlgo
@@ -588,10 +592,12 @@ public import
   ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.ProverTransform.Query
 public import
   ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.ProverTransform.RateOnly
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.Soundness
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.Trace
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.Trace.Basic
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.Trace.ListBacked
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.TraceTransform
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Soundness
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Sponge
 public import ArkLib.OracleReduction.Prelude
 public import ArkLib.OracleReduction.ProtocolSpec.Basic
@@ -723,12 +729,6 @@ public import ArkLib.ProofSystem.Fri.Spec.Extraction.Check
 public import ArkLib.ProofSystem.Fri.Spec.Extraction.ClosedCost
 public import ArkLib.ProofSystem.Fri.Spec.Extraction.Cost
 public import ArkLib.ProofSystem.Fri.Spec.Extraction.DomainCost
-public import ArkLib.ProofSystem.Fri.Spec.Extraction.DriverCost
-public import ArkLib.ProofSystem.Fri.Spec.Extraction.ExtractCost
-public import ArkLib.ProofSystem.Fri.Spec.Extraction.FullCost
-public import ArkLib.ProofSystem.Fri.Spec.Extraction.Generator
-public import ArkLib.ProofSystem.Fri.Spec.Extraction.GeneratorBudget
-public import ArkLib.ProofSystem.Fri.Spec.Extraction.GeneratorCost
 
 /-!
 # Generated ArkLib import chunk
