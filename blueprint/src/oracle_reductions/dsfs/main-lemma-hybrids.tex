@@ -1,0 +1,210 @@
+\subsubsection{Main-Lemma Hybrids}
+\label{sec:dsfs_main_lemma_hybrids}
+
+After the definitions, bad-event lemmas, and abort analysis are in place, the main lemma (\Cref{lem:dsfs_main_lemma}) is a four-step hybrid proof.  Throughout, \(\NARGMaliciousProver\) is a \((\SpongeHashQueryBound,\SpongePermutationQueryBound,\SpongeInversePermutationQueryBound)\)-query malicious argument prover, \(L=L_{\SaltLength}+\SpongeProverMessageBlockCount+\SpongeVerifierMessageBlockCount\) is the salt-inclusive rate-block bound for the honest verifier (\Cref{def:dsfs_query_error}), \(\SpongeQueryBudget\defeq \SpongeHashQueryBound+\SpongePermutationQueryBound+\SpongeInversePermutationQueryBound+L+1\) bounds the length of the base trace, and \(\DSFSCodecBias{i}\) is the codec decoding bias of round \(i\in[\IPVerifierMessageCount]\) (\Cref{def:dsfs_codec}).
+
+\begin{definition}[Main-lemma hybrids {\cite[Figure~4]{CO25}}]
+\label{def:dsfs_main_lemma_hybrids}
+\lean{DuplexSpongeFS.KeyLemma.hyb0, DuplexSpongeFS.KeyLemma.hyb1, DuplexSpongeFS.KeyLemma.hyb2, DuplexSpongeFS.KeyLemma.hyb3, DuplexSpongeFS.KeyLemma.hyb4, DuplexSpongeFS.KeyLemma.hybridGame, DuplexSpongeFS.KeyLemma.hybridGameDist}
+\leanok
+\uses{def:dsfs_d2squery, def:dsfs_d2salgo, def:dsfs_d2strace, constr:dsfs_transformation, constr:basic_fiat_shamir, def:dsfs_codec, def:lazy_sampling_table, def:dsfs_oracle_distribution, def:basic_fs_oracle_distribution}
+Let the instance, salt, message and alphabet spaces be finite and nonempty. Let a codec be given, and let \(\DSFSSaltEncoding:\Alphabet^{\SaltLength}\to\SaltType\) be the injective salt encoding of \Cref{def:dsfs_d2salgo}. Let \(\NARGMaliciousProver\) be a malicious DSFS prover, and let \(\NARGVerifier,\NARGVerifier_{\mathsf{std}}\) be the DSFS and basic-FS verifiers of \Cref{constr:dsfs_transformation} and~\Cref{constr:basic_fiat_shamir}.
+
+For verifier-message position \(i\), let \(m_i\) count the preceding prover messages. Write \(\InstanceSpace\) for the instance space, \(\IPProverMessageSpace{j},\IPVerifierMessageSpace{i}\) for the message spaces, and \(\IPProverMessageEncodedLength(j),\IPVerifierMessageEncodedLength(i)\) for their encoded lengths. The distributions \(\DSFSEncodedOracleDistribution,\DSFSDecodedOutputOracleDistribution,\FSOracleDistribution\) sample independent uniform functions of the following respective types:
+\begin{equation*}
+\begin{aligned}
+ E_i&:=\InstanceSpace\times\Alphabet^{\SaltLength}\times
+        \prod_{j=1}^{m_i}\Alphabet^{\IPProverMessageEncodedLength(j)},\\
+ \DSFSEncodedOracle_i&:E_i\longrightarrow\Alphabet^{\IPVerifierMessageEncodedLength(i)},\qquad
+ \DSFSDecodedOutputOracle_i:E_i\longrightarrow\IPVerifierMessageSpace{i},\\
+ \OracleFunction_i&:\InstanceSpace\times\SaltType\times
+       \prod_{j=1}^{m_i}\IPProverMessageSpace{j}
+       \longrightarrow\IPVerifierMessageSpace{i}.
+\end{aligned}
+\end{equation*}
+The oracle wrapper \(\DSFSQueryWrapper\) answers sponge queries using the sampled family. Below, \(\IPProverMessageEncoders^{-1}\) decodes prover-message prefixes and converts the salt by \(\DSFSSaltEncoding\); \(\IPVerifierMessageDecoders^{-1}_{\mathsf{unif}}\) samples a uniform encoded preimage of a verifier message, stored and reused when the same round-oracle query is repeated (\Cref{def:dsfs_d2salgo}). Each wrapper starts with empty tables and memo; the verifier continues from the prover's state. Repeated round-oracle calls are logged even when the encoded preimage is reused.
+
+The five hybrids are defined by the following experiment. Choose one hybrid and use its color in every line; the alternatives are not consecutive operations. In Hybrids~0--3, \(\NARGString=(\SaltString,\IPProverMessages)\) is the DSFS NARG string and \(\NARGString_{\mathrm{std}}=(\DSFSSaltEncoding(\SaltString),\IPProverMessages)\); in Hybrid~4, \(\NARGString_{\mathrm{std}}=\NARGString\) is already a basic-FS NARG string.
+\begin{equation*}
+\begin{gathered}
+ \Hyb{j}(\NARGMaliciousProver),\qquad j\in\{0,1,2,3,4\}\\[2pt]
+ \left[\begin{array}{rl}
+  1.& (\SpongeOracles)\leftarrow\SpongeOracleDistribution\\[2pt]
+    & \HybOneAlt{\DSFSEncodedOracles\leftarrow\DSFSEncodedOracleDistribution}\\[2pt]
+    & \HybTwoAlt{\DSFSDecodedOutputOracles\leftarrow\DSFSDecodedOutputOracleDistribution}\\[2pt]
+    & \HybThreeAlt{\OracleFamily\leftarrow\FSOracleDistribution}\\[2pt]
+    & \HybFourAlt{\OracleFamily\leftarrow\FSOracleDistribution}\\[6pt]
+  2.& (\Instance,\NARGString)\xleftarrow{\QueryLog_{\NARGMaliciousProver}}
+       \begin{array}{l}
+        \NARGMaliciousProver^{\SpongeOracles}\quad
+        \HybOneAlt{\NARGMaliciousProver^{\DSFSQueryWrapper^{\DSFSEncodedOracles}}}\quad
+        \HybTwoAlt{\NARGMaliciousProver^{\DSFSQueryWrapper^{\IPVerifierMessageDecoders^{-1}_{\mathsf{unif}}\circ\DSFSDecodedOutputOracles}}}\\[2pt]
+        \HybThreeAlt{\NARGMaliciousProver^{\DSFSQueryWrapper^{\IPVerifierMessageDecoders^{-1}_{\mathsf{unif}}\circ\OracleFamily\circ\IPProverMessageEncoders^{-1}}}}\quad
+        \HybFourAlt{\DSFSProverTransform^{\OracleFamily}(\NARGMaliciousProver)}
+       \end{array}\\[6pt]
+  3.& b\xleftarrow{\QueryLog_{\NARGVerifier}}
+       \begin{array}{l}
+        \NARGVerifier^{\SpongeHash,\SpongePermutation}(\Instance,\NARGString)\quad
+        \HybOneAlt{\NARGVerifier^{\DSFSQueryWrapper^{\DSFSEncodedOracles}}(\Instance,\NARGString)}\quad
+        \HybTwoAlt{\NARGVerifier^{\DSFSQueryWrapper^{\IPVerifierMessageDecoders^{-1}_{\mathsf{unif}}\circ\DSFSDecodedOutputOracles}}(\Instance,\NARGString)}\\[2pt]
+        \HybThreeAlt{\NARGVerifier^{\DSFSQueryWrapper^{\IPVerifierMessageDecoders^{-1}_{\mathsf{unif}}\circ\OracleFamily\circ\IPProverMessageEncoders^{-1}}}(\Instance,\NARGString)}\quad
+        \HybFourAlt{\NARGVerifier_{\mathsf{std}}^{\OracleFamily}(\Instance,\NARGString)}
+       \end{array}\\[6pt]
+  4.& \QueryLog\leftarrow
+       \begin{array}{l}
+        \DSFSTraceTransform(\QueryLog_{\NARGMaliciousProver}\concat\QueryLog_{\NARGVerifier})\quad
+        \HybOneAlt{(\IPProverMessageEncoders^{-1},\IPVerifierMessageDecoders)(\QueryLog_{\NARGMaliciousProver}\concat\QueryLog_{\NARGVerifier})}\\[2pt]
+        \HybTwoAlt{\IPProverMessageEncoders^{-1}(\QueryLog_{\NARGMaliciousProver}\concat\QueryLog_{\NARGVerifier})}\quad
+        \HybThreeAlt{\QueryLog_{\NARGMaliciousProver}\concat\QueryLog_{\NARGVerifier}}\quad
+        \HybFourAlt{\QueryLog_{\NARGMaliciousProver}\concat\QueryLog_{\NARGVerifier}}
+       \end{array}\\[6pt]
+  5.& \text{return }(\Instance,b,\NARGString_{\mathrm{std}},\QueryLog).
+ \end{array}\right]
+ \\[4pt]
+ \Hyb{0}\quad\HybOneAlt{\Hyb{1}}\quad\HybTwoAlt{\Hyb{2}}\quad
+ \HybThreeAlt{\Hyb{3}}\quad\HybFourAlt{\Hyb{4}}
+\end{gathered}
+\end{equation*}
+The arrow logs record calls to \((\SpongeOracles)\) in Hybrid~0 and to \(\DSFSEncodedOracles,\DSFSDecodedOutputOracles,\OracleFamily\) in Hybrids~1, 2 and~3, respectively; Hybrid~4 records the transformed prover's and basic-FS verifier's \(\OracleFamily\) calls. Private sampling is omitted from the displayed logs. The logs retain query order and repetitions and tag each entry by prover or verifier. The entrywise maps in step~4 decode prover-message prefixes, convert the salt, and, in Hybrid~1, decode verifier messages; undecodable prefixes are omitted (\Cref{def:dsfs_d2strace}).
+
+Here \(b\) is the verifier's decision bit, or \(\bot_{\mathrm V}\) if it returns none. A prover-phase abort returns \(\bot\) immediately, without a log or a verifier run. A verifier-phase abort sets \(b=\bot_{\mathrm V}\) and retains the prover log and the verifier log up to the abort. If \(\DSFSTraceTransform\) aborts in step~4, set \(\QueryLog:=[]\); its partially translated log is discarded. The other trace maps do not abort. The comparisons below concern the full output distributions, without conditioning on acceptance or absence of abort.
+\end{definition}
+
+\begin{claim}[\(\Hyb{0}\approx\Hyb{1}\): oracle emulation {\cite[Claim~5.21]{CO25}}]
+\label{claim:dsfs_main_hyb0_hyb1}
+\lean{DuplexSpongeFS.KeyLemma.hyb0_hyb1_indistinguishability_quadratic_total, DuplexSpongeFS.KeyLemma.hyb0_hyb1_indistinguishability_quadratic, DuplexSpongeFS.KeyLemma.quadraticHybridBound, DuplexSpongeFS.KeyLemma.hyb0_hyb1_indistinguishability, DuplexSpongeFS.KeyLemma.hyb0Hyb1Bound}
+\leanok
+\uses{def:dsfs_nondegenerate_rounds, def:dsfs_main_lemma_hybrids, def:dsfs_main_lemma_bounds, def:dsfs_d2strace, def:counted_queries, def:dsfs_query_error}
+In \Cref{def:dsfs_main_lemma_hybrids}, \(\Hyb{0}\) gives the malicious prover and DSFS verifier direct oracle access to \(\SpongeOracles\) (only \(\SpongeHash,\SpongePermutation\) for the verifier). \(\Hyb{1}\) answers their sponge queries through the oracle wrapper \(\DSFSQueryWrapper^{\DSFSEncodedOracles}\). The oracle sampling changes as follows:
+\begin{equation*}
+\begin{aligned}
+  \Hyb{0}:\quad &(\SpongeOracles)\leftarrow\SpongeOracleDistribution;\\
+  \Hyb{1}:\quad &\DSFSEncodedOracles\leftarrow\DSFSEncodedOracleDistribution.
+\end{aligned}
+\end{equation*}
+Here \(\DSFSEncodedOracleDistribution\) samples independent uniform functions returning encoded verifier messages. In \(\Hyb{1}\) the verifier continues from the prover's \(\DSFSQueryWrapper\) state.
+
+The retained trace also changes:
+\begin{equation*}
+\begin{aligned}
+  \Hyb{0}:\quad &\QueryLog\leftarrow\DSFSTraceTransform(\QueryLog_{\NARGMaliciousProver}\concat\QueryLog_{\NARGVerifier});\\
+  \Hyb{1}:\quad &\QueryLog:=(\IPProverMessageEncoders^{-1},\IPVerifierMessageDecoders)(\QueryLog_{\NARGMaliciousProver}\concat\QueryLog_{\NARGVerifier}).
+\end{aligned}
+\end{equation*}
+In \(\Hyb{0}\) these logs record the prover's and verifier's sponge calls; in \(\Hyb{1}\) they record the oracle wrapper's calls to \(\DSFSEncodedOracles\). Both tag the originating party and omit private sampling. The second map decodes prover-message prefixes and verifier messages and encodes the salt into its basic-FS form. Both hybrids retain the full output and use the abort conventions of \Cref{def:dsfs_main_lemma_hybrids}. Assume nondegenerate rounds (\Cref{def:dsfs_nondegenerate_rounds}). If \(\NARGMaliciousProver\) makes at most \(\PublicOracleQueryBound\) queries in total to \(\SpongeOracles\) (\Cref{def:counted_queries}), then
+\begin{equation*}
+\StatisticalDistance{\Hyb{0}(\NARGMaliciousProver)}{\Hyb{1}(\NARGMaliciousProver)}
+\le\frac{(\PublicOracleQueryBound+L+1)^2}{|\Alphabet|^{\SpongeCapacity}}.
+\end{equation*}
+Here \(L\) is the salt-inclusive rate-block budget of \Cref{def:dsfs_query_error}, \(\Alphabet\) is the sponge alphabet, and \(\SpongeCapacity\) is the capacity. For separate query budgets, replace \(\PublicOracleQueryBound\) by \(\SpongeHashQueryBound+\SpongePermutationQueryBound+\SpongeInversePermutationQueryBound\).
+\end{claim}
+
+\begin{proof}
+\uses{def:dsfs_basic_bad_events, lem:dsfs_stdtrace_no_abort, lem:dsfs_d2squery_no_abort, lem:dsfs_no_bad_event_no_trace_order_event, claim:dsfs_lookahead_no_abort}
+Replace the eager real oracle by its equivalent lazy sampler: fresh permutation answers are uniform over states unused in the relevant direction. Coupling this sampler with an oracle wrapper that draws encoded verifier messages one rate block at a time, whose output probability masses agree with those of \(\Hyb{1}\) on executions where the oracle wrapper does not abort and \(\neg\DSFSBadEvent(\QueryLog)\), gives a common subdistribution dominated by \(\Hyb{0}\), without conditioning or renormalization. Here \(\QueryLog\) is the oracle wrapper's answered sponge-query trace, and \(\DSFSBadEvent\) is the predicate of \Cref{def:dsfs_basic_bad_events}. Consequently,
+\begin{equation*}
+\StatisticalDistance{\Hyb{0}}{\Hyb{1}}
+\leq\Pr_{\Hyb{1}}[\text{oracle wrapper aborts or }\DSFSBadEvent(\QueryLog)].
+\end{equation*}
+Prefix stability of the forward-first backtracking scan (\Cref{def:dsfs_trace_tables}) ensures that the translated logs agree on the good executions. For a completed chain, the query boundary places its last recorded step in the earlier prefix; \Cref{lem:dsfs_no_bad_event_no_trace_order_event} then places its earlier steps and hash anchor there too. For incomplete scans, the prefix and full-trace lookups also agree. For a completed chain, both scans allow enough steps to traverse it. For LookAhead, the same unique-chain characterization underlying \Cref{claim:dsfs_lookahead_no_abort} identifies the recorded output-rate blocks. LookAhead keeps these blocks and samples the missing ones independently and uniformly. The coupling matches this completion with the oracle wrapper's stored and freshly sampled blocks while preserving the joint distribution of these blocks and the query-answer trace. The combined prover/verifier execution makes at most \(\PublicOracleQueryBound+L+1\) sponge queries, so the probability of an oracle wrapper abort or a bad trace is at most \((\PublicOracleQueryBound+L+1)^2/|\Alphabet|^{\SpongeCapacity}\).
+\leanok
+\end{proof}
+
+\begin{claim}[\(\Hyb{1}\approx\Hyb{2}\): verifier-message sampling {\cite[Claim~5.22]{CO25}}]
+\label{claim:dsfs_main_hyb1_hyb2}
+\lean{DuplexSpongeFS.KeyLemma.hyb1_hyb2_indistinguishability_with_global_collision_bound_of_total_query_budget, DuplexSpongeFS.KeyLemma.hyb1_hyb2_indistinguishability, DuplexSpongeFS.KeyLemma.hyb1Hyb2Envelope, DuplexSpongeFS.KeyLemma.hyb1Hyb2GlobalBound, DuplexSpongeFS.KeyLemma.hyb1_hyb2_indistinguishability_with_verifier_cost, DuplexSpongeFS.KeyLemma.hyb1_hyb2_indistinguishability_with_global_collision_bound}
+\leanok
+\uses{def:dsfs_nondegenerate_rounds, def:dsfs_main_lemma_hybrids, def:dsfs_main_lemma_bounds, def:dsfs_codec, def:counted_queries, def:dsfs_query_error}
+Both experiments of \Cref{def:dsfs_main_lemma_hybrids} emulate the sponge through the oracle wrapper \(\DSFSQueryWrapper\), with the verifier inheriting its state from the prover. When a round-oracle query (round, statement, salt, and encoded prover-message prefix) is first made, their answer sampling differs as follows:
+\begin{equation*}
+\begin{aligned}
+  \Hyb{1}:\quad &\EncodedIPVerifierMessage_i\leftarrow\Uniform(\Alphabet^{\IPVerifierMessageEncodedLength(i)});\quad
+    \IPVerifierMessage_i:=\CodecDecoder_i(\EncodedIPVerifierMessage_i);\\
+  \Hyb{2}:\quad &\IPVerifierMessage_i\leftarrow\Uniform(\IPVerifierMessageSpace{i});\quad
+    \EncodedIPVerifierMessage_i\leftarrow\Uniform(\CodecDecoder_i^{-1}(\IPVerifierMessage_i)).
+\end{aligned}
+\end{equation*}
+Here \(\Alphabet\) is the alphabet, \(\IPVerifierMessageSpace{i}\) the verifier-message space, \(\IPVerifierMessageEncodedLength(i)\) its encoded length, and \(\CodecDecoder_i\) the codec decoder. The set \(\CodecDecoder_i^{-1}(\IPVerifierMessage_i)\) consists of the encodings that decode to \(\IPVerifierMessage_i\). The oracle wrapper receives \(\EncodedIPVerifierMessage_i\); the translated round-oracle log retains \(\IPVerifierMessage_i\). These choices are stored for each round-oracle query and reused when it is repeated; every round-oracle call is still logged. The comparison retains the full hybrid outputs. Let \(L\) be the salt-inclusive rate-block budget of \Cref{def:dsfs_query_error}, \(\SpongeCapacity\) the capacity, \(\IPVerifierMessageCount\) the number of verifier messages, and \(\DSFSCodecBias{i}\) the decoding bias of the \(i\)-th verifier message (\Cref{def:dsfs_codec}). Assume nondegenerate rounds (\Cref{def:dsfs_nondegenerate_rounds}). If \(\NARGMaliciousProver\) makes at most \(\PublicOracleQueryBound\) queries in total to \(\SpongeOracles\) (\Cref{def:counted_queries}), then
+\begin{equation*}
+\StatisticalDistance{\Hyb{1}(\NARGMaliciousProver)}{\Hyb{2}(\NARGMaliciousProver)}
+\le \DSFSCodecSoundnessBound(\PublicOracleQueryBound)
+  +\frac{(\PublicOracleQueryBound+L+1)^2}{|\Alphabet|^{\SpongeCapacity}}.
+\end{equation*}
+For separate budgets \((\SpongeHashQueryBound,\SpongePermutationQueryBound,\SpongeInversePermutationQueryBound)\), put \(\SpongeQueryBudget=\SpongeHashQueryBound+\SpongePermutationQueryBound+\SpongeInversePermutationQueryBound+L+1\). The additional estimate is
+\begin{equation*}
+\begin{aligned}
+&\StatisticalDistance{\Hyb{1}(\NARGMaliciousProver)}{\Hyb{2}(\NARGMaliciousProver)}\\
+&\qquad\le\min\Bigl\{1,\;(\SpongePermutationQueryBound+L)\max_i\DSFSCodecBias{i},\;
+ \DSFSCodecSoundnessBound(\SpongePermutationQueryBound)+\frac{\SpongeQueryBudget^2}{|\Alphabet|^{\SpongeCapacity}}\Bigr\}.
+\end{aligned}
+\end{equation*}
+\end{claim}
+
+\begin{proof}
+\uses{lem:dsfs_bias_map_and_back, lem:dsfs_d2salgo_query_complexity}
+The only change is how encoded verifier messages arise.  In \(\Hyb{1}\), \(\DSFSEncodedOracle_i\) returns a uniform encoded string; in \(\Hyb{2}\), \(\DSFSDecodedOutputOracle_i\) returns a uniform verifier message \(\IPVerifierMessage_i\in\IPVerifierMessageSpace{i}\) and \(\CodecDecoder_i^{-1}\) maps it back to a uniform preimage. Grouping the statistical-distance sum by decoding fibers shows that the distance between these encoded answers equals the distance between a decoded uniform string and a uniform verifier message. The codec bounds this by \(\DSFSCodecBias{i}\) (\Cref{def:dsfs_codec}); retaining the decoded message in the log does not increase statistical distance, since it is determined by the encoded answer. Using lazy sampling, rewrite both hybrids as the same computation with different round-oracle answer distributions. For the primary bound, charge at most \(\PublicOracleQueryBound\) prover queries and one verifier derivation per round outside the global bad event; the combined trace has budget \(\PublicOracleQueryBound+L+1\). This gives the displayed codec sum plus \((\PublicOracleQueryBound+L+1)^2/|\Alphabet|^{\SpongeCapacity}\). The additional separate-budget minimum follows from three estimates:
+\begin{itemize}
+\item The first branch is \(\StatisticalDistance{\cdot}{\cdot}\le1\).
+\item \emph{Total-query charging}. The prover triggers at most \(\theta_{\star}=\SpongePermutationQueryBound\) fresh verifier message derivations and the verifier, continuing with the prover's \(\DSFSQueryWrapper\) state, at most \(L\); each costs at most \(\max_i\DSFSCodecBias{i}\).
+\item \emph{Per-round charging plus a global bad event}. The prover's derivations cost \(\SpongePermutationQueryBound\max_i\DSFSCodecBias{i}\).  Outside the bad event of the combined prover/verifier trace, the verifier makes at most one fresh derivation per round, costing \(\sum_i\DSFSCodecBias{i}\). The separate-budget bad-event bound is \(\SpongeQueryBudget^2/|\Alphabet|^{\SpongeCapacity}\).
+\end{itemize}
+\leanok
+\end{proof}
+
+\begin{claim}[\(\Hyb{2}\equiv\Hyb{3}\): prover-message decoding {\cite[Claim~5.23]{CO25}}]
+\label{claim:dsfs_main_hyb2_hyb3}
+\lean{DuplexSpongeFS.KeyLemma.discreteTVDist_hyb2_hyb3_eq_zero}
+\leanok
+\uses{def:dsfs_main_lemma_hybrids, def:dsfs_codec, def:dsfs_d2squery}
+In \Cref{def:dsfs_main_lemma_hybrids}, \(\Hyb{2}\) queries its random round function with encoded prover messages; \(\Hyb{3}\) queries with the decoded messages. For an encodable prefix \(\EncodedIPProverMessage_j=\CodecEncoder_j(\IPProverMessage_j)\), where \(\CodecEncoder_j\) is the injective prover-message encoder, the differing query is
+\begin{equation*}
+\begin{aligned}
+  \Hyb{2}:\quad &\IPVerifierMessage_i:=\DSFSDecodedOutputOracle_i(\Instance,\SaltString,(\EncodedIPProverMessage_j)_{j=1}^{m_i});\\
+  \Hyb{3}:\quad &\IPVerifierMessage_i:=\OracleFunction_i(\Instance,\DSFSSaltEncoding(\SaltString),(\IPProverMessage_j)_{j=1}^{m_i}).
+\end{aligned}
+\end{equation*}
+The oracle wrapper \(\DSFSQueryWrapper\) queries these round oracles only after checking that the prefix is encodable. Here \(m_i\) counts prover messages preceding verifier message \(i\), \(\SaltString\) is the sponge salt, and \(\DSFSSaltEncoding\) is its fixed injective encoding into \(\SaltType\). The families \(\DSFSDecodedOutputOracles,\OracleFamily\) are uniform random functions on their respective input domains. Both hybrids supply a uniform encoding \(\EncodedIPVerifierMessage_i\leftarrow\Uniform(\CodecDecoder_i^{-1}(\IPVerifierMessage_i))\) to \(\DSFSQueryWrapper\) when a round-oracle query is first made, where \(\CodecDecoder_i\) is the codec decoder, and reuse that encoding on repetitions. The round-oracle call is logged on every invocation. Hybrid~2 translates the query inputs in its log by decoding the prefixes and encoding the salt; Hybrid~3 already records query inputs in this form. The comparison retains the full hybrid outputs.
+\begin{equation*}
+\StatisticalDistance{\Hyb{2}(\NARGMaliciousProver)}{\Hyb{3}(\NARGMaliciousProver)}=0.
+\end{equation*}
+This step uses the definition of \(\DSFSQueryWrapper\), injectivity of the encoding maps \(\CodecEncoder_i\), and injectivity of the chosen salt encoding. It requires no query bound or nondegenerate-rounds assumption.
+\end{claim}
+
+\begin{proof}
+\(\Hyb{2}\) indexes round-oracle inputs by encoded prover-message prefixes \((\CodecEncoder_1(\IPProverMessage_1),\dots,\CodecEncoder_{m_i}(\IPProverMessage_{m_i}))\); \(\Hyb{3}\) indexes them by \((\IPProverMessage_1,\dots,\IPProverMessage_{m_i})\) after applying \(\IPProverMessageEncoders^{-1}\).  Since each \(\CodecEncoder_i\) and the salt encoding are injective, distinct oracle inputs remain distinct after this conversion. Independent uniform answers can therefore be coupled at the corresponding inputs, together with the memoized preimages. The oracle wrapper receives the same encoded answers, and trace translation gives the same ordered, tagged log. The two experiments are identically distributed; the distance is therefore zero.
+\leanok
+\end{proof}
+
+\begin{claim}[\(\Hyb{3}\approx\Hyb{4}\): basic-FS verification {\cite[Claim~5.24]{CO25}}]
+\label{claim:dsfs_main_hyb3_hyb4}
+\lean{DuplexSpongeFS.KeyLemma.hyb3_hyb4_indistinguishability_quadratic_total, DuplexSpongeFS.KeyLemma.hyb3_hyb4_indistinguishability_quadratic, DuplexSpongeFS.KeyLemma.hyb3_hyb4_indistinguishability, DuplexSpongeFS.KeyLemma.quadraticHybridBound, DuplexSpongeFS.KeyLemma.hyb3Hyb4GlobalBound, DuplexSpongeFS.KeyLemma.ofReal_tvDist_hyb3_hyb4_le_globalWalkFailure, DuplexSpongeFS.KeyLemma.probEvent_globalWalkFailure_le_quadratic}
+\leanok
+\uses{def:dsfs_nondegenerate_rounds, def:dsfs_main_lemma_hybrids, def:dsfs_main_lemma_bounds, def:dsfs_d2squery, def:dsfs_backtrack, def:counted_queries, def:dsfs_query_error, def:dsfs_d2salgo}
+In \Cref{def:dsfs_main_lemma_hybrids}, both hybrids run the same malicious prover through the oracle wrapper \(\DSFSQueryWrapper\), using the basic-FS round functions \(\OracleFamily\). In \(\Hyb{4}\), \(\DSFSProverTransform(\NARGMaliciousProver)\) packages this computation and converts the salt to its basic-FS form. The verifier step changes as follows:
+\begin{equation*}
+\begin{aligned}
+  \Hyb{3}:\quad &b\xleftarrow{\QueryLog_{\NARGVerifier}}
+    \NARGVerifier^{\DSFSQueryWrapper^{\IPVerifierMessageDecoders^{-1}_{\mathsf{unif}}\circ\OracleFamily\circ\IPProverMessageEncoders^{-1}}}
+    (\Instance,\NARGString_{\mathrm{DS}});\\
+  \Hyb{4}:\quad &b\xleftarrow{\QueryLog_{\NARGVerifier}}
+    \NARGVerifier_{\mathsf{std}}^{\OracleFamily}(\Instance,\NARGString_{\mathrm{std}}).
+\end{aligned}
+\end{equation*}
+Here \(\NARGString_{\mathrm{DS}}=(\SaltString,\IPProverMessages)\) is the prover's DSFS string, \(\NARGString_{\mathrm{std}}=(\DSFSSaltEncoding(\SaltString),\IPProverMessages)\) is its basic-FS form, and \(b\) is the verifier result. The oracle wrapper decodes prover-message prefixes, encodes the salt, queries \(\OracleFamily\), and returns memoized uniform encodings of its answers, as in \Cref{def:dsfs_d2salgo}. The arrows record calls to \(\OracleFamily\): calls through \(\DSFSQueryWrapper\) in \(\Hyb{3}\) and direct calls in \(\Hyb{4}\). In \(\Hyb{3}\) the verifier inherits the prover's oracle wrapper state and preimage memo. Both return \(\NARGString_{\mathrm{std}}\) and the full tagged logs, so agreement must include those logs as well as \(b\). Assume nondegenerate rounds (\Cref{def:dsfs_nondegenerate_rounds}). If \(\NARGMaliciousProver\) makes at most \(\PublicOracleQueryBound\) queries in total to \(\SpongeOracles\) (\Cref{def:counted_queries}), then
+\begin{equation*}
+\StatisticalDistance{\Hyb{3}(\NARGMaliciousProver)}{\Hyb{4}(\NARGMaliciousProver)}
+\le\frac{(\PublicOracleQueryBound+L+1)^2}{|\Alphabet|^{\SpongeCapacity}}.
+\end{equation*}
+Here \(L\) is the salt-inclusive rate-block budget of \Cref{def:dsfs_query_error}, \(\Alphabet\) is the sponge alphabet, and \(\SpongeCapacity\) is the capacity. For separate query budgets, replace \(\PublicOracleQueryBound\) by \(\SpongeHashQueryBound+\SpongePermutationQueryBound+\SpongeInversePermutationQueryBound\).
+\end{claim}
+
+\begin{proof}
+\uses{def:dsfs_d2squery, claim:dsfs_backtrack_no_abort}
+Couple \(\Hyb{3}\) and \(\Hyb{4}\) on the whole experiment, keeping the prover's inherited \(\DSFSQueryWrapper\) state. Their outputs can differ only if the verifier's transcript reconstruction fails to finish with the direct basic-FS transcript and round-query log, leaving the underlying round functions unchanged. Backtracking, pending rate tails and memoized decoder preimages establish this agreement away from the combined bad trace. The emulated and direct verifiers then use the same statement, salt, and prover-message prefix. In \(\Hyb{3}\) the underlying round oracle returns a verifier message \(\IPVerifierMessage_i\); the oracle wrapper samples an encoded preimage from \(\CodecDecoder_i^{-1}(\IPVerifierMessage_i)\). Decoding that preimage gives \(\IPVerifierMessage_i\) with probability one. Consistency of this reconstruction therefore identifies the verifier outputs and translated logs. Failure of this reconstruction implies the bad event on the final combined prover/verifier trace, which has at most \(\PublicOracleQueryBound+L+1\) sponge queries. The analysis retains the trace even when execution aborts, so the bad-event estimate includes those runs as well. It bounds the failure probability by \((\PublicOracleQueryBound+L+1)^2/|\Alphabet|^{\SpongeCapacity}\).
+\leanok
+\end{proof}
+
+\begin{remark}[Forward-first scans and inherited state]
+\label{rem:dsfs_main_hyb0_hyb1_scans}
+The backward scan uses \(\QueryLog_{\nabla}^{\mathrm{ff}}\) from \Cref{def:dsfs_trace_tables}: an unrestricted scan can return \(\mathsf{err}\) even when \(\DSFSBadEvent\) is false. Inverse queries retain their direction tags. In Hybrids~1--3, the verifier inherits the prover's wrapper state. Hybrids~2 and~3 also retain its uniform-preimage memo; Hybrid~1 queries the sampled encoded round functions directly. The verifier's derivations are charged as in \Cref{claim:dsfs_main_hyb1_hyb2}.
+\end{remark}

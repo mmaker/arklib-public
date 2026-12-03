@@ -301,7 +301,10 @@ home_page/            site assets and assembled website root
   `DuplexSponge/Security/Proofs/{Backtrack,Lookahead,ProverTransform,TraceTransform}.lean`
   and their submodules. Local oracle computation helpers live in
   `DuplexSponge/Security/Proofs/Support/OracleComp/`.
-  Soundness and knowledge soundness remain downstream work.
+  `DuplexSponge/Security/KeyLemma.lean` composes the four Section 5 game hops.
+  `Security/Proofs/BadEvents/`, `D2SRateOnlyMonitor/`, and the local
+  `Support/ProgramLogic/` modules own the distance and event arguments.
+  Adaptive soundness and knowledge soundness remain downstream work.
   Prefer inferred lifts in DSFS `do` blocks. `open scoped DuplexSpongeFS` pins honest
   permutation queries to the forward slot; unrestricted inference can select the identically
   typed inverse slot. Keep explicit lifts when stating routing equations or crossing ambiguous

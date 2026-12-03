@@ -307,14 +307,249 @@ public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Completeness.P
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Completeness.ReferenceExecution
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Construction
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Defs
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Execution
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Execution.LazySampling
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Nondegeneracy
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.Adaptive
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.CapacityBounds
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.Conditioning
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.KilledProgramming
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.RetainedExecution
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.Subdistribution
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.UniformRestriction
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.QueryBounds
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Deabort
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Games
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.Assembly
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.BacktrackCorrect
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.BadProbability
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.BlockPool
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.CacheOrder
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.CanonicalBad
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.CanonicalGame
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.CanonicalKernel
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.CanonicalObserver
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.CanonicalReadout
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.CanonicalSampling
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.CouplingPoolBlind
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.EagerChunkLaw
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.EagerSampling
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.ForwardFirstWalk
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.GameNormalForms
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.GhostChainInvCap
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.GhostChainInvDef
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.GhostChainInvFwd
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.GhostCompletion
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.GhostDrawComm
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.GhostEagerReshape
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.GhostFreshness
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.GhostHandler
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.GhostHistory
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.GhostInvariant
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.GhostKeyAnchor
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.GhostKeyLog
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.GhostPoolHistory
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.GhostRelFinal
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.GhostRelRestore
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.GhostRestoreShape
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.KeyDeterminacy
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.LazyReal
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.LookAheadSpec
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.PoolChain
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.PrefixStable
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.Preliminaries
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.ReplayInvariant
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.ReplaySource
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.ScanBasics
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.ScanKeyLog
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.ScanMonotone
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.ScanUnique
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.SchedulePins
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.SharedAssembly
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.SharedLeftCoup
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.SharedLeftDefs
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.StdTraceUnfold
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.StepAgreement
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.StepAgreementCore
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.TraceAgreement
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.TraceLawErr
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.TraceReadback
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1Distance
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb1Hyb2.Bisimulation
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb1Hyb2.CodecBias
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb1Hyb2.FullCost
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb1Hyb2.InitialCost
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb1Hyb2.LazySampling
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb1Hyb2.LoggedExecution
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb1Hyb2.MessageBoundary
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb1Hyb2.MessageCost
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb1Hyb2.MessageLayout
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb1Hyb2.MessageRawBound
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb1Hyb2.PhaseSplit
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb1Hyb2.ProverQueryBound
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb1Hyb2.PublicCost
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb1Hyb2.Reduction
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb1Hyb2.VerifierCost
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb1Hyb2.VerifierHybrid
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb1Hyb2Distance
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb2Hyb3Distance
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.AbsorbWindow
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.Agreement
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.BacktrackBridge
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.BacktrackRound
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.Bounds
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.CacheInvariant
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.CacheReachable
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.ChainAgreement
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.CodecTotalization
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.Coupling
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.FrozenStep
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.GameReduction
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.GlobalScanStep
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.GlobalWalkFailure
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.GlobalWalkStart
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.HonestChain
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.InheritedLayout
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.Layout
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.LoggedRawBridge
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.MessageCoverage
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.NativeEffects
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.ObserverReach
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.QueryEffects
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.RateOnlyCachePop
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.RateOnlyFinal
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.RateOnlyStackBase
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.RateOnlyVMsgKey
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.RateOnlyVMsgRound
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.Reachability
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.RoundInduction
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.Schedule
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.ScheduleArith
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.ScheduleBase
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.SourceFiring
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.SourcePath
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.SpongeSteps
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.StackTableMirror
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.StatefulBadStep
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.StatefulCodec
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.TerminalObserver
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.VMsgReadback
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.VerifierStacks
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4.Window
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb3Hyb4Distance
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.QueryBudget
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.AbortAnalysis
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.Backtrack
 public import
   ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.Backtrack.Algorithm
@@ -322,7 +557,29 @@ public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proof
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.Backtrack.Converse
 public import
   ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.Backtrack.HonestChain
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.BadEvents
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.BadEvents.CapacityMarginal
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.BadEvents.Core
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.BadEvents.ForkTime
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.BadEvents.PrefixEvents
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.BadEvents.Probability
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.BadEvents.RateOnlyFreshness
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.BadEvents.RateOnlyRefinement
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.BadEvents.RawStepBound
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.D2SRateOnlyCache
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.D2SRateOnlyMonitor
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.D2SRateOnlyMonitor.Basic
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.D2SRateOnlyMonitor.Observer
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.D2SRateOnlyMonitor.RawStep
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.Lookahead
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.ProverTransform
 public import
@@ -472,144 +729,6 @@ public import ArkLib.ProofSystem.Fri.Spec.Extraction.FullCost
 public import ArkLib.ProofSystem.Fri.Spec.Extraction.Generator
 public import ArkLib.ProofSystem.Fri.Spec.Extraction.GeneratorBudget
 public import ArkLib.ProofSystem.Fri.Spec.Extraction.GeneratorCost
-public import ArkLib.ProofSystem.Fri.Spec.Extraction.LoopCost
-public import ArkLib.ProofSystem.Fri.Spec.Extraction.NextValue
-public import ArkLib.ProofSystem.Fri.Spec.Extraction.Prepare
-public import ArkLib.ProofSystem.Fri.Spec.Extraction.Program
-public import ArkLib.ProofSystem.Fri.Spec.Extraction.Readers
-public import ArkLib.ProofSystem.Fri.Spec.Extraction.RoundCost
-public import ArkLib.ProofSystem.Fri.Spec.Extraction.Scan
-public import ArkLib.ProofSystem.Fri.Spec.Extraction.Selection
-public import ArkLib.ProofSystem.Fri.Spec.Extraction.SetupCost
-public import ArkLib.ProofSystem.Fri.Spec.Extraction.Traversal
-public import ArkLib.ProofSystem.Fri.Spec.Extraction.WordCost
-public import ArkLib.ProofSystem.Fri.Spec.ExtractionCorrectness
-public import ArkLib.ProofSystem.Fri.Spec.FoldExecution
-public import ArkLib.ProofSystem.Fri.Spec.General
-public import ArkLib.ProofSystem.Fri.Spec.HonestExecution
-public import ArkLib.ProofSystem.Fri.Spec.HonestFinalFolding
-public import ArkLib.ProofSystem.Fri.Spec.HonestFolding
-public import ArkLib.ProofSystem.Fri.Spec.InputRelation
-public import ArkLib.ProofSystem.Fri.Spec.KnowledgeSoundness
-public import ArkLib.ProofSystem.Fri.Spec.LocalCompleteness
-public import ArkLib.ProofSystem.Fri.Spec.MeasuredKnowledgeSoundness
-public import ArkLib.ProofSystem.Fri.Spec.QueryCompleteness
-public import ArkLib.ProofSystem.Fri.Spec.QueryExecution
-public import ArkLib.ProofSystem.Fri.Spec.QuerySoundness
-public import ArkLib.ProofSystem.Fri.Spec.RoundSoundness
-public import ArkLib.ProofSystem.Fri.Spec.SingleRound
-public import ArkLib.ProofSystem.Fri.Spec.Soundness
-public import ArkLib.ProofSystem.Fri.Spec.Transcript
-public import ArkLib.ProofSystem.Fri.Spec.VerifierExecution
-public import ArkLib.ProofSystem.Plonk.Accumulator.Basic
-public import ArkLib.ProofSystem.Plonk.Accumulator.Computable
-public import ArkLib.ProofSystem.Plonk.Accumulator.Residual
-public import ArkLib.ProofSystem.Plonk.Assembly.CircuitExtraction
-public import ArkLib.ProofSystem.Plonk.Assembly.Data
-public import ArkLib.ProofSystem.Plonk.Assembly.Reduction
-public import ArkLib.ProofSystem.Plonk.Batch.Data
-public import ArkLib.ProofSystem.Plonk.Batch.Reduction
-public import ArkLib.ProofSystem.Plonk.Encoding.Basic
-public import ArkLib.ProofSystem.Plonk.Encoding.Computable
-public import ArkLib.ProofSystem.Plonk.Encoding.Domain
-public import ArkLib.ProofSystem.Plonk.GrandProduct.Completeness
-public import ArkLib.ProofSystem.Plonk.GrandProduct.Data
-public import ArkLib.ProofSystem.Plonk.GrandProduct.Reduction
-public import ArkLib.ProofSystem.Plonk.GrandProduct.Security
-public import ArkLib.ProofSystem.Plonk.Quotient.Data
-public import ArkLib.ProofSystem.Plonk.Quotient.Reduction
-public import ArkLib.ProofSystem.Plonk.Relation.Basic
-public import ArkLib.ProofSystem.Plonk.Relation.PermutationFingerprint
-public import ArkLib.ProofSystem.Plonk.Relation.Prepared
-public import ArkLib.ProofSystem.Plonk.SendWitness
-public import ArkLib.ProofSystem.RingSwitching.Basic
-public import ArkLib.ProofSystem.RingSwitching.Lift
-public import ArkLib.ProofSystem.RingSwitching.Lift.Presentation
-public import ArkLib.ProofSystem.RingSwitching.Lift.Reduction
-public import ArkLib.ProofSystem.RingSwitching.Packing
-public import ArkLib.ProofSystem.RingSwitching.Packing.Algebra
-public import ArkLib.ProofSystem.RingSwitching.Packing.Batching
-public import ArkLib.ProofSystem.RingSwitching.Packing.Batching.CoordinateSample
-public import ArkLib.ProofSystem.RingSwitching.Packing.BatchingAlgebra
-public import ArkLib.ProofSystem.RingSwitching.Packing.CheckedObservation
-public import ArkLib.ProofSystem.RingSwitching.Packing.ClaimLayout
-public import ArkLib.ProofSystem.RingSwitching.Packing.ClaimLayout.Quirky
-public import ArkLib.ProofSystem.RingSwitching.Packing.Compatibility
-public import ArkLib.ProofSystem.RingSwitching.Packing.Conformance
-public import ArkLib.ProofSystem.RingSwitching.Packing.Coordinates
-public import ArkLib.ProofSystem.RingSwitching.Packing.DerivedBatching
-public import ArkLib.ProofSystem.RingSwitching.Packing.FinalAlgebra
-public import ArkLib.ProofSystem.RingSwitching.Packing.FiniteObservation
-public import ArkLib.ProofSystem.RingSwitching.Packing.Head
-public import ArkLib.ProofSystem.RingSwitching.Packing.Multiplier
-public import ArkLib.ProofSystem.RingSwitching.Packing.OpeningAdapter
-public import ArkLib.ProofSystem.RingSwitching.Packing.PackedCommitment
-public import ArkLib.ProofSystem.RingSwitching.Packing.Polynomial
-public import ArkLib.ProofSystem.RingSwitching.Packing.Prelude
-public import ArkLib.ProofSystem.RingSwitching.Packing.ProductSumcheck
-public import ArkLib.ProofSystem.RingSwitching.Packing.ProductSumcheck.Basic
-public import ArkLib.ProofSystem.RingSwitching.Packing.ProductSumcheck.Knowledge
-public import ArkLib.ProofSystem.RingSwitching.Packing.ProductSumcheck.Round
-public import ArkLib.ProofSystem.RingSwitching.Packing.ProductSumcheck.RoundExecution
-public import ArkLib.ProofSystem.RingSwitching.Packing.ProductSumcheck.RoundSecurity
-public import ArkLib.ProofSystem.RingSwitching.Packing.ProductSumcheck.SeqCompose
-public import ArkLib.ProofSystem.RingSwitching.Packing.ProductSumcheck.Terminal
-public import ArkLib.ProofSystem.RingSwitching.Packing.Profile
-public import ArkLib.ProofSystem.RingSwitching.Packing.ProfileCoordinates
-public import ArkLib.ProofSystem.RingSwitching.Packing.ProfileLayout
-public import ArkLib.ProofSystem.RingSwitching.Packing.Relations
-public import ArkLib.ProofSystem.RingSwitching.Packing.RingSwitch
-public import ArkLib.ProofSystem.RingSwitching.Packing.TensorPrefix
-public import ArkLib.ProofSystem.RingSwitching.RoundVerifiers
-public import ArkLib.ProofSystem.RingSwitching.Transport
-public import ArkLib.ProofSystem.RingSwitching.Transport.Coeffs
-public import ArkLib.ProofSystem.RingSwitching.Transport.Eval
-public import ArkLib.ProofSystem.Spartan.Algebra.Computable
-public import ArkLib.ProofSystem.Spartan.Algebra.Identities
-public import ArkLib.ProofSystem.Spartan.Algebra.Layout
-public import ArkLib.ProofSystem.Spartan.Algebra.Realization
-public import ArkLib.ProofSystem.Spartan.Basic
-public import ArkLib.ProofSystem.Spartan.Batching.Reduction
-public import ArkLib.ProofSystem.Spartan.Batching.Relation
-public import ArkLib.ProofSystem.Spartan.Context
-public import ArkLib.ProofSystem.Spartan.Error
-public import ArkLib.ProofSystem.Spartan.Evaluation.Reduction
-public import ArkLib.ProofSystem.Spartan.Evaluation.Relation
-public import ArkLib.ProofSystem.Spartan.Protocol
-public import ArkLib.ProofSystem.Spartan.Security
-public import ArkLib.ProofSystem.Spartan.Sumcheck.First
-public import ArkLib.ProofSystem.Spartan.Sumcheck.Second
-public import ArkLib.ProofSystem.Spartan.Sumcheck.VirtualOracle
-public import ArkLib.ProofSystem.Spartan.Terminal
-public import ArkLib.ProofSystem.Spartan.WitnessAttachment
-public import ArkLib.ProofSystem.Spartan.ZeroCheck.Reduction
-public import ArkLib.ProofSystem.Spartan.ZeroCheck.Relation
-public import ArkLib.ProofSystem.Stir.Combine
-public import ArkLib.ProofSystem.Stir.MainThm
-public import ArkLib.ProofSystem.Stir.OutOfDomSmpl
-public import ArkLib.ProofSystem.Stir.ProximityBound
-public import ArkLib.ProofSystem.Stir.ProximityGap
-public import ArkLib.ProofSystem.Stir.Quotienting
-public import ArkLib.ProofSystem.Sumcheck.Behavior
-public import ArkLib.ProofSystem.Sumcheck.BehaviorComposition
-public import ArkLib.ProofSystem.Sumcheck.Completeness
-public import ArkLib.ProofSystem.Sumcheck.Composition
-public import ArkLib.ProofSystem.Sumcheck.Computable
-public import ArkLib.ProofSystem.Sumcheck.ComputableInterval
-public import ArkLib.ProofSystem.Sumcheck.ComputableProjection
-public import ArkLib.ProofSystem.Sumcheck.ComputableSoundness
-public import ArkLib.ProofSystem.Sumcheck.Domain
-public import ArkLib.ProofSystem.Sumcheck.DomainEquivalence
-public import ArkLib.ProofSystem.Sumcheck.Execution
-public import ArkLib.ProofSystem.Sumcheck.Fold
-public import ArkLib.ProofSystem.Sumcheck.FoldComposition
-public import ArkLib.ProofSystem.Sumcheck.Impl.Basic
-public import ArkLib.ProofSystem.Sumcheck.Impl.IndexedProjection
-public import ArkLib.ProofSystem.Sumcheck.Impl.OracleProver
-public import ArkLib.ProofSystem.Sumcheck.Impl.Projection
-public import ArkLib.ProofSystem.Sumcheck.Impl.Representation
-public import ArkLib.ProofSystem.Sumcheck.Indexed
-public import ArkLib.ProofSystem.Sumcheck.IndexedDomain
 
 /-!
 # Generated ArkLib import chunk

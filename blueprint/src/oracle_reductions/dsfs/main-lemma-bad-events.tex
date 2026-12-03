@@ -1,0 +1,338 @@
+\subsubsection{Bad Events}
+\label{sec:dsfs_main_lemma_bad_events}
+
+Throughout, \(\QueryLog\) is an \((\SpongeOracles)\)-trace (\Cref{def:dsfs_query_answer_trace}) whose entries are written \((\mathsf h,\Instance,\SpongeCapacitySegment)\), \((\mathsf p,\SpongePermutationState^{\mathrm{in}},\SpongePermutationState^{\mathrm{out}})\) or \((\mathsf p^{-1},\SpongePermutationState^{\mathrm{out}},\SpongePermutationState^{\mathrm{in}})\); a permutation state \(\SpongePermutationState=(\SpongeRateSegment,\SpongeCapacitySegment)\in\Alphabet^{\SpongePermutationWidth}\) has rate segment \(\SpongeRateSegment\in\Alphabet^{\SpongeRate}\) and capacity segment \(\SpongeCapacitySegment\in\Alphabet^{\SpongeCapacity}\), and \((\cdot,\SpongeCapacitySegment)\) denotes a permutation state whose capacity segment is \(\SpongeCapacitySegment\).  We write \(\QueryLog_j\) for the \(j\)-th entry and \(|\QueryLog|\) for the length.
+
+\begin{definition}[Redundant entry]
+\label{def:dsfs_redundant_entry}
+\lean{DuplexSpongeFS.isRedundantEntryOfPrefix, DuplexSpongeFS.hasNoRedundantEntries}
+\leanok
+\uses{def:dsfs_query_answer_trace}
+An entry \(\QueryLog_j\) of \(\QueryLog\) is \emph{redundant} if it repeats information already present at an earlier index \(j'<j\):
+\begin{itemize}
+\item \(\QueryLog_j=(\mathsf h,\Instance,\SpongeCapacitySegment)\) and \(\QueryLog_{j'}=(\mathsf h,\Instance,\SpongeCapacitySegment)\);
+\item \(\QueryLog_j=(\mathsf p,\SpongePermutationState^{\mathrm{in}},\SpongePermutationState^{\mathrm{out}})\) and \(\QueryLog_{j'}=(\mathsf p,\SpongePermutationState^{\mathrm{in}},\SpongePermutationState^{\mathrm{out}})\) or \(\QueryLog_{j'}=(\mathsf p^{-1},\SpongePermutationState^{\mathrm{out}},\SpongePermutationState^{\mathrm{in}})\);
+\item \(\QueryLog_j=(\mathsf p^{-1},\SpongePermutationState^{\mathrm{out}},\SpongePermutationState^{\mathrm{in}})\) and \(\QueryLog_{j'}=(\mathsf p^{-1},\SpongePermutationState^{\mathrm{out}},\SpongePermutationState^{\mathrm{in}})\) or \(\QueryLog_{j'}=(\mathsf p,\SpongePermutationState^{\mathrm{in}},\SpongePermutationState^{\mathrm{out}})\).
+\end{itemize}
+\end{definition}
+
+\begin{definition}[Base trace]
+\label{def:dsfs_base_trace}
+\lean{DuplexSpongeFS.getBaseTrace, DuplexSpongeFS.getBaseTrace_sublist, DuplexSpongeFS.getBaseTrace_noRedundant, DuplexSpongeFS.getBaseTrace_append_singleton_of_not_redundant}
+\leanok
+\uses{def:dsfs_redundant_entry}
+The \emph{base trace} \(\bar{\QueryLog}\) of \(\QueryLog\) is the sub-trace obtained by deleting every redundant entry, scanning \(\QueryLog\) from left to right. It is a sublist of \(\QueryLog\) with no redundant entries. Appending a non-redundant entry to \(\QueryLog\) appends it to \(\bar{\QueryLog}\).
+\end{definition}
+
+\begin{definition}[Basic bad events \(\DSFSHashCollisionEvent,\DSFSForwardCapacityCollisionEvent,\DSFSInverseCapacityCollisionEvent,\DSFSFunctionalityEvent\) and \(\DSFSBadEvent\)]
+\label{def:dsfs_basic_bad_events}
+\lean{DuplexSpongeFS.BadEventDS.isDuplicatedPriorCapacity, DuplexSpongeFS.BadEventDS.capacitySegmentDupHash, DuplexSpongeFS.BadEventDS.capacitySegmentDupPerm, DuplexSpongeFS.BadEventDS.capacitySegmentDupPermInv, DuplexSpongeFS.BadEventDS.capacitySegmentDup, DuplexSpongeFS.BadEventDS.E_func, DuplexSpongeFS.BadEventDS.E, DuplexSpongeFS.BadEventDS.EOnBase, DuplexSpongeFS.BadEventDS.E_iff_EOnBase}
+\leanok
+\uses{def:dsfs_query_answer_trace, def:dsfs_base_trace}
+We use the capacity-collision predicates of~\cite[Definition~5.7]{CO25} and a bidirectional functionality check. The predicate \(\DSFSBadEvent(\QueryLog)\) checks whether one of the following holds for the query-answer trace \(\QueryLog\), whose base trace is \(\bar{\QueryLog}\). Positions in a trace are numbered from \(1\). In an entry, \((\cdot,\SpongeCapacitySegment)\) denotes a permutation state in \(\Alphabet^{\SpongePermutationWidth}\) whose capacity segment is \(\SpongeCapacitySegment\in\SpongeCapacitySpace\), and \(\cdot\) is an arbitrary value.
+\begin{itemize}
+\item An output capacity segment in the base trace \(\bar{\QueryLog}\) equals an earlier output capacity, or an input capacity from the same or an earlier query. Thus a permutation answer can collide with its own query's capacity. Formally:
+\begin{equation*}
+\begin{aligned}
+\DSFSHashCollisionEvent(\QueryLog)\defeq{}&
+\exists\,j>0,\ \SpongeCapacitySegment\in\SpongeCapacitySpace:\
+\bar{\QueryLog}_j=(\mathsf h,\cdot,\SpongeCapacitySegment)\ \text{and}\ \exists\,j'<j:\\
+&\qquad\begin{array}{l}
+\bar{\QueryLog}_{j'}=(\mathsf h,\cdot,\SpongeCapacitySegment)\\
+\lor\;\bar{\QueryLog}_{j'}=(\mathsf p,\cdot,(\cdot,\SpongeCapacitySegment))\\
+\lor\;\bar{\QueryLog}_{j'}=(\mathsf p^{-1},\cdot,(\cdot,\SpongeCapacitySegment))\\
+\lor\;\bar{\QueryLog}_{j'}=(\mathsf p,(\cdot,\SpongeCapacitySegment),\cdot)\\
+\lor\;\bar{\QueryLog}_{j'}=(\mathsf p^{-1},(\cdot,\SpongeCapacitySegment),\cdot),
+\end{array}\\[4pt]
+\DSFSForwardCapacityCollisionEvent(\QueryLog)\defeq{}&
+\exists\,j>0,\ \SpongeCapacitySegment\in\SpongeCapacitySpace:\
+\bar{\QueryLog}_j=(\mathsf p,\cdot,(\cdot,\SpongeCapacitySegment))\ \text{and}\\
+&\qquad\begin{array}{l}
+\exists\,j'<j:\ \bar{\QueryLog}_{j'}=(\mathsf h,\cdot,\SpongeCapacitySegment)\\
+\lor\;\exists\,j'<j:\ \bar{\QueryLog}_{j'}=(\mathsf p,\cdot,(\cdot,\SpongeCapacitySegment))\\
+\lor\;\exists\,j'<j:\ \bar{\QueryLog}_{j'}=(\mathsf p^{-1},\cdot,(\cdot,\SpongeCapacitySegment))\\
+\lor\;\exists\,j'\le j:\ \bar{\QueryLog}_{j'}=(\mathsf p,(\cdot,\SpongeCapacitySegment),\cdot)\\
+\lor\;\exists\,j'\le j:\ \bar{\QueryLog}_{j'}=(\mathsf p^{-1},(\cdot,\SpongeCapacitySegment),\cdot),
+\end{array}\\[4pt]
+\DSFSInverseCapacityCollisionEvent(\QueryLog)\defeq{}&
+\exists\,j>0,\ \SpongeCapacitySegment\in\SpongeCapacitySpace:\
+\bar{\QueryLog}_j=(\mathsf p^{-1},\cdot,(\cdot,\SpongeCapacitySegment))\ \text{and}\\
+&\qquad\begin{array}{l}
+\exists\,j'<j:\ \bar{\QueryLog}_{j'}=(\mathsf h,\cdot,\SpongeCapacitySegment)\\
+\lor\;\exists\,j'<j:\ \bar{\QueryLog}_{j'}=(\mathsf p,\cdot,(\cdot,\SpongeCapacitySegment))\\
+\lor\;\exists\,j'<j:\ \bar{\QueryLog}_{j'}=(\mathsf p^{-1},\cdot,(\cdot,\SpongeCapacitySegment))\\
+\lor\;\exists\,j'\le j:\ \bar{\QueryLog}_{j'}=(\mathsf p,(\cdot,\SpongeCapacitySegment),\cdot)\\
+\lor\;\exists\,j'\le j:\ \bar{\QueryLog}_{j'}=(\mathsf p^{-1},(\cdot,\SpongeCapacitySegment),\cdot).
+\end{array}
+\end{aligned}
+\end{equation*}
+\item The same query to \(\SpongePermutation\) or \(\SpongeInversePermutation\) leads to different answers, or there are inconsistent queries across \(\SpongePermutation\) and \(\SpongeInversePermutation\):
+\begin{equation*}
+\begin{aligned}
+\DSFSFunctionalityEvent(\QueryLog)\defeq{}&
+\exists\,j>0,\ \SpongePermutationState^{\mathrm{in}}\in\Alphabet^{\SpongePermutationWidth}:\
+\bar{\QueryLog}_j=(\mathsf p,\SpongePermutationState^{\mathrm{in}},\cdot)\ \text{and}\ \exists\,j'<j:\
+\begin{array}{l}
+\bar{\QueryLog}_{j'}=(\mathsf p,\SpongePermutationState^{\mathrm{in}},\cdot)\\
+\lor\;\bar{\QueryLog}_{j'}=(\mathsf p^{-1},\cdot,\SpongePermutationState^{\mathrm{in}})
+\end{array}\\[4pt]
+\lor\;&
+\exists\,j>0,\ \SpongePermutationState^{\mathrm{out}}\in\Alphabet^{\SpongePermutationWidth}:\
+\bar{\QueryLog}_j=(\mathsf p^{-1},\SpongePermutationState^{\mathrm{out}},\cdot)\ \text{and}\ \exists\,j'<j:\
+\begin{array}{l}
+\bar{\QueryLog}_{j'}=(\mathsf p^{-1},\SpongePermutationState^{\mathrm{out}},\cdot)\\
+\lor\;\bar{\QueryLog}_{j'}=(\mathsf p,\cdot,\SpongePermutationState^{\mathrm{out}}).
+\end{array}
+\end{aligned}
+\end{equation*}
+\end{itemize}
+Thus \(\DSFSBadEvent(\QueryLog)\defeq \DSFSHashCollisionEvent(\QueryLog)\lor\DSFSForwardCapacityCollisionEvent(\QueryLog)\lor\DSFSInverseCapacityCollisionEvent(\QueryLog)\lor\DSFSFunctionalityEvent(\QueryLog)\). \(\DSFSFunctionalityEvent(\QueryLog)\) never holds for a permutation \(\SpongePermutation\) and its inverse \(\SpongeInversePermutation\); it can be triggered by the stateful oracle wrapper \(\DSFSQueryWrapper\).
+
+The input-capacity clauses include the current query; the answer-capacity clauses use strictly earlier entries. In \(\DSFSFunctionalityEvent\), unequal answers need not be stated separately: equal answers would make the later entry redundant. The inverse-anchored clause is an explicit formalization adaptation. Both directions are needed for \Cref{lem:dsfs_no_bad_event_no_permutation_collision}.
+\end{definition}
+
+\begin{definition}[Permutation-collision event \(\DSFSPermutationCollisionEvent\)]
+\label{def:dsfs_permutation_collision_event}
+\lean{DuplexSpongeFS.BadEventDS.collisionFwdFwd, DuplexSpongeFS.BadEventDS.collisionBwdBwd, DuplexSpongeFS.BadEventDS.collisionFwdBwd, DuplexSpongeFS.BadEventDS.collisionBwdFwd, DuplexSpongeFS.BadEventDS.collisionPerm, DuplexSpongeFS.BadEventDS.E_prp}
+\leanok
+\uses{def:dsfs_base_trace}
+\(\DSFSPermutationCollisionEvent(\QueryLog)\) is the disjunction of the following four predicates on the base trace \(\bar{\QueryLog}\):
+\begin{enumerate}
+\item \(\mathsf{Coll}_{\SpongePermutation}\): there are
+  \begin{equation*}
+    (\mathsf p,\SpongePermutationState^{\mathrm{in}},\SpongePermutationState^{\mathrm{out}}),
+    (\mathsf p,{\SpongePermutationState'}^{\mathrm{in}},{\SpongePermutationState'}^{\mathrm{out}})\in\bar{\QueryLog}
+  \end{equation*}
+  with \(\SpongePermutationState^{\mathrm{in}}\ne{\SpongePermutationState'}^{\mathrm{in}}\) and \(\SpongePermutationState^{\mathrm{out}}={\SpongePermutationState'}^{\mathrm{out}}\);
+\item \(\mathsf{Coll}_{\SpongeInversePermutation}\): there are
+  \begin{equation*}
+    (\mathsf p^{-1},\SpongePermutationState^{\mathrm{out}},\SpongePermutationState^{\mathrm{in}}),
+    (\mathsf p^{-1},{\SpongePermutationState'}^{\mathrm{out}},{\SpongePermutationState'}^{\mathrm{in}})\in\bar{\QueryLog}
+  \end{equation*}
+  with \(\SpongePermutationState^{\mathrm{out}}\ne{\SpongePermutationState'}^{\mathrm{out}}\) and \(\SpongePermutationState^{\mathrm{in}}={\SpongePermutationState'}^{\mathrm{in}}\);
+\item \(\mathsf{Coll}_{\SpongePermutation,\SpongeInversePermutation}\): there are
+  \begin{equation*}
+    (\mathsf p,\SpongePermutationState^{\mathrm{in}},\SpongePermutationState^{\mathrm{out}}),
+    (\mathsf p^{-1},{\SpongePermutationState'}^{\mathrm{out}},{\SpongePermutationState'}^{\mathrm{in}})\in\bar{\QueryLog}
+  \end{equation*}
+  with \(\SpongePermutationState^{\mathrm{out}}={\SpongePermutationState'}^{\mathrm{out}}\) and \(\SpongePermutationState^{\mathrm{in}}\ne{\SpongePermutationState'}^{\mathrm{in}}\);
+\item \(\mathsf{Coll}_{\SpongeInversePermutation,\SpongePermutation}\): there are
+  \begin{equation*}
+    (\mathsf p^{-1},\SpongePermutationState^{\mathrm{out}},\SpongePermutationState^{\mathrm{in}}),
+    (\mathsf p,{\SpongePermutationState'}^{\mathrm{in}},{\SpongePermutationState'}^{\mathrm{out}})\in\bar{\QueryLog}
+  \end{equation*}
+  with \(\SpongePermutationState^{\mathrm{out}}\ne{\SpongePermutationState'}^{\mathrm{out}}\) and \(\SpongePermutationState^{\mathrm{in}}={\SpongePermutationState'}^{\mathrm{in}}\).
+\end{enumerate}
+Items 1 and 2 violate injectivity of the recorded forward and inverse mappings, respectively; items 3 and 4 violate consistency between those mappings. Passing to the base trace removes redundant copies, but does not make collision witnesses unique.
+\end{definition}
+
+\begin{lemma}[No bad event implies no permutation collision]
+\label{lem:dsfs_no_bad_event_no_permutation_collision}
+\lean{DuplexSpongeFS.BadEventDS.not_E_prp_of_not_E}
+\leanok
+\uses{def:dsfs_basic_bad_events, def:dsfs_permutation_collision_event}
+Let \(\QueryLog\) be a \((\SpongeOracles)\)-trace. If \(\DSFSBadEvent(\QueryLog)=0\) then \(\DSFSPermutationCollisionEvent(\QueryLog)=0\). Here \(\DSFSBadEvent\) is the capacity-collision or permutation-consistency event of \Cref{def:dsfs_basic_bad_events}.
+\end{lemma}
+
+\begin{proof}
+Order the two witnessing entries by their positions in the base trace. For a forward--forward or inverse--inverse collision, the later answer repeats an earlier answer capacity, giving \(\DSFSForwardCapacityCollisionEvent\) or \(\DSFSInverseCapacityCollisionEvent\).  In a mixed collision, either the later answer equals the earlier query, giving the corresponding prior-input capacity event, or the later query equals the earlier answer with an inconsistent reverse answer, giving \(\DSFSFunctionalityEvent\).  Each case implies \(\DSFSBadEvent\).
+\leanok
+\end{proof}
+
+\begin{definition}[Inversion event \(\DSFSInverseQueryEvent\)]
+\label{def:dsfs_inversion_event}
+\lean{DuplexSpongeFS.BadEventDS.E_inv}
+\leanok
+\uses{def:dsfs_backtrack_sequence, def:dsfs_backtrack_index_list}
+Let \(\SpongePermutationState\in\Alphabet^{\SpongePermutationWidth}\) be a permutation state and let \(\DSFSChainFamily\) be a supplied family of valid backtracking chains ending in \(\SpongePermutationState\), satisfying maximality within the family as in \Cref{def:dsfs_backtrack_sequence}. This supplied family need not contain every valid chain; it is not computed by the executable backward scan. For \(S\in\DSFSChainFamily\), let \(m(S)\) count its permutation pairs and let \(j_\iota(S)\) be the first-occurrence trace index of its \(\iota\)-th pair (\Cref{def:dsfs_backtrack_index_list}). The event \(\DSFSInverseQueryEvent(\QueryLog,\SpongePermutationState;\DSFSChainFamily)\) holds if a pair in one of these chains first appears as an inverse query:
+\begin{equation*}
+\exists\,S\in\DSFSChainFamily,\;\exists\,0\le\iota<m(S):\;
+\QueryLog_{j_\iota(S)}=(\mathsf p^{-1},\cdot,\cdot).
+\end{equation*}
+The two sub-cases concern the first pair in the chain (\(\iota=0\)) and a later pair (\(\iota\ge1\)); they impose no chronological ordering on the trace indices.
+\end{definition}
+
+\begin{lemma}[No bad event implies no inversion]
+\label{lem:dsfs_no_bad_event_no_inversion}
+\lean{DuplexSpongeFS.BadEventDS.not_E_inv_of_not_E}
+\leanok
+\uses{def:dsfs_basic_bad_events, def:dsfs_inversion_event}
+Let \(\QueryLog\) be a \((\SpongeOracles)\)-trace, \(\SpongePermutationState\in\Alphabet^{\SpongePermutationWidth}\) a permutation state, and \(\DSFSChainFamily\) a supplied family of hash-anchored backtracking chains ending at \(\SpongePermutationState\) (\Cref{def:dsfs_backtrack_sequence}). If \(\DSFSBadEvent(\QueryLog)=0\) then \(\DSFSInverseQueryEvent(\QueryLog,\SpongePermutationState;\DSFSChainFamily)=0\). Here \(\DSFSBadEvent\) is the capacity-collision or permutation-consistency event of \Cref{def:dsfs_basic_bad_events}.
+\end{lemma}
+
+\begin{proof}
+Choose the earliest inverse step along a witnessing chain.  Its answer capacity equals the hash answer capacity if it is the first step, and the preceding forward answer capacity otherwise. These first occurrences are distinct entries in the base trace.  Thus two distinct entries have the same answer capacity, contradicting the answer-capacity injectivity implied by \(\lnot\DSFSBadEvent\), regardless of which entry occurs first in time.
+\leanok
+\end{proof}
+
+\begin{definition}[Fork event \(\DSFSForkEvent\)]
+\label{def:dsfs_fork_event}
+\lean{DuplexSpongeFS.BadEventDS.E_fork_h, DuplexSpongeFS.BadEventDS.E_fork_p, DuplexSpongeFS.BadEventDS.E_fork_h_p, DuplexSpongeFS.BadEventDS.E_fork}
+\leanok
+\uses{def:dsfs_backtrack_sequence}
+With \(\DSFSChainFamily\) a supplied chain family as in \Cref{def:dsfs_inversion_event}, define
+\begin{equation*}
+\DSFSForkEvent(\QueryLog,\SpongePermutationState;\DSFSChainFamily)\defeq|\DSFSChainFamily|>1.
+\end{equation*}
+The following three auxiliary predicates follow the paper, for chains \(S^{(1)},S^{(2)}\in\DSFSChainFamily\) of lengths \(m_1,m_2\):
+\begin{itemize}
+\item collision of two hash outputs: \(\Instance^{(1)}\ne\Instance^{(2)}\) and \(\SpongePermutationState^{\mathrm{in},(1)}_{0,\mathrm C}=\SpongePermutationState^{\mathrm{in},(2)}_{0,\mathrm C}\);
+\item capacity collision of two permutation outputs: \(\exists\,\iota_1<m_1,\iota_2<m_2\) with \(\SpongePermutationState^{\mathrm{in},(1)}_{\iota_1}\ne \SpongePermutationState^{\mathrm{in},(2)}_{\iota_2}\) and \(\SpongePermutationState^{\mathrm{out},(1)}_{\iota_1,\mathrm C}=\SpongePermutationState^{\mathrm{out},(2)}_{\iota_2,\mathrm C}\);
+\item collision of a hash output with a permutation output capacity, the "start" event: \(\exists\,\iota\in[m_2-1]\) with \(\SpongePermutationState^{\mathrm{in},(1)}_{0,\mathrm C}=\SpongePermutationState^{\mathrm{out},(2)}_{\iota,\mathrm C}\).
+\end{itemize}
+Their exhaustiveness is not a formalized claim here.
+\end{definition}
+
+\begin{lemma}[No bad event implies no fork]
+\label{lem:dsfs_no_bad_event_no_fork}
+\lean{DuplexSpongeFS.BadEventDS.not_E_fork_of_not_E}
+\leanok
+\uses{def:dsfs_fork_event, def:dsfs_basic_bad_events}
+Let \(\QueryLog\) be a trace, \(\SpongePermutationState\) a permutation state, and \(\DSFSChainFamily\) a supplied backtracking family ending at \(\SpongePermutationState\) (\Cref{def:dsfs_backtrack_sequence}). If \(\neg\DSFSBadEvent(\QueryLog)\), then \(\DSFSChainFamily\) contains at most one chain: \(\neg\DSFSForkEvent(\QueryLog,\SpongePermutationState;\DSFSChainFamily)\). Here \(\DSFSBadEvent\) is the capacity-collision or permutation-consistency event of \Cref{def:dsfs_basic_bad_events}.
+\end{lemma}
+\begin{proof}
+\uses{lem:dsfs_no_bad_event_no_inversion}
+Compare two chains backward from their common endpoint. Absence of the bad event identifies the recorded predecessors at each common step. Unequal lengths would make a hash-anchor capacity coincide with a permutation-answer capacity, also forbidden. Their lengths, hash statements, and all states therefore agree.
+\leanok
+\end{proof}
+
+\begin{lemma}[Local fork exclusion]
+\label{lem:dsfs_local_fork_exclusion}
+\lean{DuplexSpongeFS.Hyb0Hyb1.scan_fork_exclusion_of_not_E}
+\leanok
+\uses{def:dsfs_backtrack, def:dsfs_trace_tables, def:dsfs_basic_bad_events}
+Let \(\QueryLog_{\nabla}\) be a query-answer index for \(\QueryLog\), with forward-first restriction \(\QueryLog_{\nabla}^{\mathrm{ff}}\) as in \Cref{def:dsfs_trace_tables}. For a capacity \(\SpongeCapacitySegment\), write
+\begin{equation*}
+\begin{aligned}
+P_{\SpongeCapacitySegment}&:=\{(u,v)\in\QueryLog_{\nabla}^{\mathrm{ff}}.\mathsf p:v_{\mathrm C}=\SpongeCapacitySegment\},\\
+H_{\SpongeCapacitySegment}&:=\{\Instance:(\Instance,\SpongeCapacitySegment)\in\QueryLog_{\nabla}.\mathsf h\}.
+\end{aligned}
+\end{equation*}
+If \(\neg\DSFSBadEvent(\QueryLog)\), then, for every capacity \(\SpongeCapacitySegment\),
+\begin{equation*}
+|P_{\SpongeCapacitySegment}|+|H_{\SpongeCapacitySegment}|\le 1.
+\end{equation*}
+Thus the forward-first \(\DSFSBacktrack\) scan (\Cref{def:dsfs_backtrack}) cannot encounter two hash anchors, two permutation predecessors, or one of each at the same capacity. Here \(\DSFSBadEvent\) is the event of \Cref{def:dsfs_basic_bad_events}. This adapts the role of Lemma~5.14 of~\cite{CO25} to local candidates, including candidates without a complete hash-anchored chain. It is distinct from the supplied-family event \(\DSFSForkEvent\).
+\end{lemma}
+\begin{proof}
+\uses{lem:dsfs_no_bad_event_no_fork}
+Two distinct forward-first predecessors (\Cref{def:dsfs_trace_tables}) with the same output capacity would give distinct base-trace answers with equal capacities, contrary to \(\neg\DSFSBadEvent\). For hash anchors, two distinct statements at one capacity give two complete zero-step chains ending at a state with that capacity. \Cref{lem:dsfs_no_bad_event_no_fork} excludes this pair. Finally, a mixed hash/permutation pair would give differently tagged base-trace entries with equal answer capacities, again contradicting \(\neg\DSFSBadEvent\). These three cases exhaust a combined candidate count greater than one.
+\leanok
+\end{proof}
+
+\begin{definition}[Time event \(\DSFSTraceOrderEvent\)]
+\label{def:dsfs_trace_order_event}
+\lean{DuplexSpongeFS.BadEventDS.E_time_h, DuplexSpongeFS.BadEventDS.E_time_p, DuplexSpongeFS.BadEventDS.E_time}
+\leanok
+\uses{def:dsfs_backtrack_index_list}
+Let \(\QueryLog\) be a trace, \(\SpongePermutationState\) be a permutation state, and \(\DSFSChainFamily\) be a supplied finite family of hash-anchored backtracking chains ending at \(\SpongePermutationState\) (\Cref{def:dsfs_backtrack_sequence}). \(\DSFSTraceOrderEvent(\QueryLog,\SpongePermutationState;\DSFSChainFamily)\defeq\DSFSTraceOrderEvent^{\SpongeHash}(\QueryLog,\SpongePermutationState;\DSFSChainFamily)\lor\DSFSTraceOrderEvent^{\SpongePermutation}(\QueryLog,\SpongePermutationState;\DSFSChainFamily)\) checks whether some first-occurrence index list \((j_\SpongeHash;j_0,\dots,j_{m-1},j_m)\) witnessing a chain in \(\DSFSChainFamily\) is out of order:
+\begin{itemize}
+\item \(\DSFSTraceOrderEvent^{\SpongeHash}\): the hash query comes after the first permutation query, \(j_\SpongeHash>j_0\). For an empty chain, \(j_0=|\QueryLog|+1\), so this case cannot occur;
+\item \(\DSFSTraceOrderEvent^{\SpongePermutation}\): some permutation query comes after its successor, \(\exists\,\iota\in[m-1]:\;j_{\iota-1}>j_\iota\).
+\end{itemize}
+\end{definition}
+
+\begin{lemma}[No bad event implies no time event]
+\label{lem:dsfs_no_bad_event_no_trace_order_event}
+\lean{DuplexSpongeFS.BadEventDS.not_E_time_of_not_E}
+\leanok
+\uses{def:dsfs_basic_bad_events, def:dsfs_trace_order_event}
+Let \(\QueryLog\) be a \((\SpongeOracles)\)-trace, \(\SpongePermutationState\in\Alphabet^{\SpongePermutationWidth}\) a permutation state, and \(\DSFSChainFamily\) a supplied family of hash-anchored backtracking chains ending at \(\SpongePermutationState\) (\Cref{def:dsfs_backtrack_sequence}). If \(\DSFSBadEvent(\QueryLog)=0\) then \(\DSFSTraceOrderEvent(\QueryLog,\SpongePermutationState;\DSFSChainFamily)=0\). Here \(\DSFSBadEvent\) is the capacity-collision or permutation-consistency event of \Cref{def:dsfs_basic_bad_events}.
+\end{lemma}
+
+\begin{proof}
+\uses{lem:dsfs_no_bad_event_no_inversion}
+Consider two consecutive links of a chain: the entry at \(j_{\iota-1}\) (or the hash entry at \(j_\SpongeHash\)) whose answer capacity \(\SpongeCapacity\) equals the input capacity of the entry at \(j_\iota\) (respectively \(j_0\)).  By \Cref{lem:dsfs_no_bad_event_no_inversion} both entries are forward (\(\SpongeHash\)- or \(\SpongePermutation\)-) entries.  If the order were reversed, \(j_{\iota-1}>j_\iota\), then in the base trace the entry producing \(\SpongeCapacity\) as an \emph{answer} appears strictly after an entry having \(\SpongeCapacity\) as an \emph{input} capacity, which is exactly the "prior input capacity" clause of \(\DSFSHashCollisionEvent\) or \(\DSFSForwardCapacityCollisionEvent\) at the later index.  Since \(\DSFSBadEvent(\QueryLog)=0\), every list of first-occurrence indices is increasing.
+\leanok
+\end{proof}
+
+\subsubsection{Abort Analysis}
+\label{sec:dsfs_main_lemma_aborts}
+
+First we exclude errors returned by the two search procedures. We then use their callers' branches to rule out aborts in \(\DSFSStandardTrace\) and each \(\DSFSQueryWrapper\) step when the stored trace is not bad.
+
+\begin{definition}[Abort predicates]
+\label{def:dsfs_abort_predicates}
+\lean{DuplexSpongeFS.AbortAnalysis.NoAbort, DuplexSpongeFS.AbortAnalysis.BackTrackNoAbort, DuplexSpongeFS.AbortAnalysis.LookAheadNoAbort, DuplexSpongeFS.AbortAnalysis.D2STraceNoAbort, DuplexSpongeFS.AbortAnalysis.D2STraceAbort, DuplexSpongeFS.AbortAnalysis.D2SQueryNoAbort, DuplexSpongeFS.AbortAnalysis.D2SQueryAbort}
+\leanok
+\uses{def:dsfs_backtrack, def:dsfs_lookahead, def:dsfs_stdtrace, def:dsfs_d2strace, def:dsfs_d2squery}
+For an oracle algorithm \(C\) with fixed inputs, let \(\bot\) denote an abort, distinct from every ordinary output. Define
+\begin{equation*}
+  \mathsf{NoAbort}(C)\iff
+    \text{no sequence of oracle answers makes \(C\) return \(\bot\)},
+\end{equation*}
+with \(\mathsf{Abort}(C)\iff\neg\mathsf{NoAbort}(C)\). Thus \(\mathsf{Abort}(C)\) means that some oracle-answer path aborts; it does not specify an abort probability under a particular oracle distribution. We use these predicates for \(\DSFSStandardTrace\), \(\DSFSTraceTransform\), and individual \(\DSFSQueryWrapper\) steps.
+
+The search procedures instead return \(\mathsf{err}\), \(\mathsf{none}\), or a value. These are search results, not an abort of the enclosing algorithm. Whether the caller aborts depends on the result:
+\begin{itemize}
+\item \(\DSFSStandardTrace\) aborts on a BackTrack \(\mathsf{err}\), but skips the entry on BackTrack \(\mathsf{none}\). If it calls LookAhead, either \(\mathsf{err}\) or \(\mathsf{none}\) causes an abort.
+\item \(\DSFSQueryWrapper\) aborts on a BackTrack \(\mathsf{err}\). On BackTrack \(\mathsf{none}\), it uses the unique table answer if available, otherwise samples a fresh full state. It does not call LookAhead.
+\end{itemize}
+\end{definition}
+
+The first two results below exclude the search result \(\mathsf{err}\); the LookAhead claim additionally excludes \(\mathsf{none}\) under its extra hypotheses. The last two results establish \(\mathsf{NoAbort}\) for the callers. The results use the common hypothesis \(\neg\DSFSBadEvent\), which implies absence of inversion, permutation collision, and fork events. This is stronger than assuming only the individual events excluded in the paper's BackTrack claim. Nondegeneracy has a specific additional role: positive verifier-message length excludes an empty block list in \(\DSFSQueryWrapper\) and a \(\mathsf{none}\) result at the recorded forward steps processed by \(\DSFSStandardTrace\). These extra abort checks belong to the implemented procedures; their exclusion is part of the proofs below.
+
+\begin{claim}[BackTrack returns no error]
+\label{claim:dsfs_backtrack_no_abort}
+\lean{DuplexSpongeFS.AbortAnalysis.backTrack_no_abort_of_not_E, DuplexSpongeFS.AbortAnalysis.backTrack_no_abort_of_normalized_subindex_of_not_E}
+\leanok
+\uses{def:dsfs_backtrack, def:dsfs_trace_tables, def:dsfs_abort_predicates, def:dsfs_basic_bad_events}
+Let \(\QueryLog_{\nabla}\) be a query-answer index for \(\QueryLog\) as in \Cref{def:dsfs_trace_tables}. If \(\neg\DSFSBadEvent(\QueryLog)\), then \(\DSFSBacktrack_{\mathrm{fwd}}(\QueryLog,\QueryLog_{\nabla},\SpongePermutationState)\) cannot return \(\mathsf{err}\), for any starting state \(\SpongePermutationState\) and search-depth bound. This is the variant used by \(\DSFSQueryWrapper\) and \(\DSFSStandardTrace\); it may still return \(\mathsf{none}\). Here \(\DSFSBadEvent\) is the capacity-collision or permutation-consistency event of \Cref{def:dsfs_basic_bad_events}.
+\end{claim}
+
+\begin{proof}
+\uses{lem:dsfs_no_bad_event_no_fork, lem:dsfs_local_fork_exclusion}
+A completed eligible chain is a hash-anchored path through \(\QueryLog_{\nabla}^{\mathrm{ff}}.\mathsf p\) from \Cref{def:dsfs_trace_tables}. Under \(\neg\DSFSBadEvent(\QueryLog)\), each such path within the search-depth bound is followed by the scan. \Cref{lem:dsfs_no_bad_event_no_fork}'s chain-uniqueness argument identifies the reconstructed chain with that path; salt extraction and round parsing then return a candidate or \(\mathsf{none}\), never \(\mathsf{err}\).
+
+The implementation also examines predecessors that need not extend to a completed chain. For these, \Cref{lem:dsfs_local_fork_exclusion} excludes ambiguous lookups. Absence of the bad event excludes self-loops and makes the base-trace position of the answering entry decrease strictly along a backward walk, excluding cycles. If no completed eligible chain fits the depth bound, the scan therefore returns \(\mathsf{none}\). This correspondence is a proof about the existing scan; it introduces no enumeration of chains.
+\leanok
+\end{proof}
+
+\begin{claim}[LookAhead returns no error]
+\label{claim:dsfs_lookahead_no_abort}
+\lean{DuplexSpongeFS.AbortAnalysis.lookAhead_no_abort_of_not_E, DuplexSpongeFS.AbortAnalysis.noResult_not_mem_support_lookAhead, DuplexSpongeFS.Hyb0Hyb1.linearScanForwards_eq_none_or_maximalChain}
+\leanok
+\uses{def:dsfs_nondegenerate_rounds, def:dsfs_trace_tables, def:dsfs_lookahead, def:dsfs_abort_predicates, def:dsfs_basic_bad_events}
+Let \(\QueryLog_{\nabla}\) be a query-answer index for \(\QueryLog\) as in \Cref{def:dsfs_trace_tables}. If \(\neg\DSFSBadEvent(\QueryLog)\), then \(\DSFSLookahead(\QueryLog_{\nabla}.\mathsf p,\SpongePermutationState,i)\) cannot return \(\mathsf{err}\), for any starting state \(\SpongePermutationState\) and verifier-message position \(i\). If, in addition, \((\SpongePermutationState,\SpongePermutationState')\in\QueryLog_{\nabla}.\mathsf p\) for some \(\SpongePermutationState'\) and the rounds are nondegenerate (\Cref{def:dsfs_nondegenerate_rounds}), then this call cannot return \(\mathsf{none}\) either. Here \(\DSFSBadEvent\) is the capacity-collision or permutation-consistency event of \Cref{def:dsfs_basic_bad_events}.
+\end{claim}
+
+\begin{proof}
+Absence of the bad event ensures that each input state has at most one recorded output. Consider the nonempty chains starting at \(\SpongePermutationState\), using pairs from \(\QueryLog_{\nabla}.\mathsf p\), with consecutive output/input states equal, no capacity self-loop, and at most \(\SpongeVerifierMessageBlockCount(i)\) steps. Either no such chain exists, or the scan returns a longest chain containing every other such chain as a prefix. These two outcomes exclude \(\mathsf{err}\), following the chain-comparison argument of \cite[Claim~5.20]{CO25}. For the second assertion, nondegeneracy supplies positive verifier-message length, so the step budget is positive. The recorded pair \((\SpongePermutationState,\SpongePermutationState')\) supplies the first step, and absence of capacity self-loops makes it a valid one-step chain. Hence the returned chain is nonempty; completing its recorded rate blocks yields an encoded verifier message.
+\leanok
+\end{proof}
+
+\begin{lemma}[StdTrace does not abort]
+\label{lem:dsfs_stdtrace_no_abort}
+\lean{DuplexSpongeFS.AbortAnalysis.d2sTrace_no_abort_of_not_E, DuplexSpongeFS.AbortAnalysis.d2sTrace_abort_implies_bad_event, DuplexSpongeFS.AbortAnalysis.stdTraceScan_noAbort}
+\leanok
+\uses{def:dsfs_nondegenerate_rounds, def:dsfs_stdtrace, def:dsfs_d2strace, def:dsfs_abort_predicates, def:dsfs_basic_bad_events}
+Assume nondegenerate rounds (\Cref{def:dsfs_nondegenerate_rounds}). For every trace \(\QueryLog\), if \(\neg\DSFSBadEvent(\QueryLog)\), then \(\DSFSStandardTrace(\QueryLog)\) does not abort. Consequently, an abort of \(\DSFSTraceTransform\) implies the bad event on the duplex-sponge trace extracted from its input log. Here \(\DSFSBadEvent\) is the capacity-collision or permutation-consistency event of \Cref{def:dsfs_basic_bad_events}.
+\end{lemma}
+
+\begin{proof}
+\uses{claim:dsfs_backtrack_no_abort, claim:dsfs_lookahead_no_abort}
+\(\DSFSStandardTrace\) builds \(\QueryLog_{\nabla}^{\to}\) as in \Cref{def:dsfs_trace_tables}. At each scanned forward entry \((\mathsf p,\SpongePermutationState,\SpongePermutationState')\), \Cref{claim:dsfs_backtrack_no_abort} excludes a \(\DSFSBacktrack_{\mathrm{fwd}}\) error. If \(\DSFSLookahead\) is called, then \((\SpongePermutationState,\SpongePermutationState')\in\QueryLog_{\nabla}^{\to}.\mathsf p\), so \Cref{claim:dsfs_lookahead_no_abort} excludes both its error and its \(\mathsf{none}\) result. These are the three abort checks. A BackTrack result of \(\mathsf{none}\) or a reconstructed prefix outside the encoders' images merely skips the entry; memoized results introduce no abort. The other query kinds cannot abort either. Induction over the log proves that the entire scan does not abort. Decoding the resulting entries and assembling the returned log introduce no further abort.
+\leanok
+\end{proof}
+
+\begin{lemma}[D2SQuery does not abort]
+\label{lem:dsfs_d2squery_no_abort}
+\lean{DuplexSpongeFS.AbortAnalysis.d2sQuery_no_abort_of_not_E, DuplexSpongeFS.AbortAnalysis.d2sQuery_abort_implies_bad_event, DuplexSpongeFS.KeyLemma.Hyb0Hyb1.statefulRawRun_abort_implies_E}
+\leanok
+\uses{def:dsfs_nondegenerate_rounds, def:dsfs_d2squery, def:dsfs_trace_tables, def:dsfs_abort_predicates, def:dsfs_basic_bad_events}
+Assume nondegenerate rounds (\Cref{def:dsfs_nondegenerate_rounds}). Let \(\QueryLog\) be the trace stored in a \(\DSFSQueryWrapper\) state \(\DSFSQueryState\), with query-answer index \(\QueryLog_{\nabla}\) as in \Cref{def:dsfs_trace_tables}. For every query \(q\),
+\begin{equation*}
+  \neg\DSFSBadEvent(\QueryLog)
+  \quad\Longrightarrow\quad
+  \DSFSQueryWrapper(q,\DSFSQueryState)\text{ does not abort}.
+\end{equation*}
+Here \(\DSFSBadEvent\) is the capacity-collision or permutation-consistency event of \Cref{def:dsfs_basic_bad_events}.
+\end{lemma}
+
+\begin{proof}
+\uses{claim:dsfs_backtrack_no_abort}
+Hash queries, inverse-permutation queries, and pending-cache hits do not abort. For a forward query without a pending cache entry, \Cref{claim:dsfs_backtrack_no_abort} excludes a BackTrack error. The other possible abort requires an empty list of verifier-message rate blocks, but this list has length \(\SpongeVerifierMessageBlockCount(i)\ge1\) by nondegeneracy. All remaining branches return an answer, possibly after sampling.
+
+If an execution aborts, the trace retained at that point already satisfies \(\DSFSBadEvent\).
+\leanok
+\end{proof}

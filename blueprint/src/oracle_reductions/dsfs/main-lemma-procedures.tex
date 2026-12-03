@@ -346,7 +346,8 @@ The inverse \(\CodecEncoder_j^{-1}\) is unique, while \(\CodecDecoder_i^{-1}(\IP
 
 \begin{lemma}[D2SAlgo query complexity]
 \label{lem:dsfs_d2salgo_query_complexity}
-% The query-complexity proof is linked in the main-lemma commit.
+\lean{DuplexSpongeFS.KeyLemma.θStar, DuplexSpongeFS.KeyLemma.isQueryBoundP_verifierMessage_d2sAlgo, DuplexSpongeFS.KeyLemma.IsD2SAlgoVerifierMessageQueryBound}
+\leanok
 \uses{def:dsfs_d2salgo, def:counted_queries}
 Let \(\NARGMaliciousProver\) make at most \(\SpongeHashQueryBound\), \(\SpongePermutationQueryBound\), and \(\SpongeInversePermutationQueryBound\) queries to \(\SpongeHash\), \(\SpongePermutation\), and \(\SpongeInversePermutation\) respectively. Then \(\DSFSProverTransform^{\OracleFamily}(\NARGMaliciousProver)\) makes at most
 \begin{equation*}
@@ -357,6 +358,7 @@ queries to the basic-FS round oracles \(\OracleFamily\), which return verifier m
 \end{lemma}
 
 \begin{proof}
+\leanok
 \uses{def:dsfs_d2squery, def:dsfs_d2salgo}
 Inspecting \Cref{def:dsfs_d2squery}, a query to \(\DSFSEncodedOracle_i\) (and hence, through the codec conversion, to \(\OracleFunction_i\)) is issued only when answering a \(\SpongePermutation\) query, in the branch where \(\DSFSBacktrack_{\mathrm{fwd}}\) returns a tuple with all messages in the image of the codec, and at most one such query is issued per \(\SpongePermutation\) query. Queries to \(\SpongeHash\) and \(\SpongeInversePermutation\) never query \(\DSFSEncodedOracles\). Each response to a \(\DSFSEncodedOracle_i\)-query queries \(\OracleFamily\) once, even on a memo hit; memoization avoids resampling the preimage, not the query. Hence the number of \(\OracleFamily\)-queries is bounded by the number of \(\SpongePermutation\)-queries of \(\NARGMaliciousProver\), namely \(\SpongePermutationQueryBound\).
 \end{proof}

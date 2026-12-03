@@ -1,6 +1,16 @@
 % !TEX root = ../print.tex
 % !TEX program = xelatex
 
+\subsubsection{Roadmap for the main lemma}
+\label{sec:dsfs_main_lemma}
+
+The main reduction lemma (\Cref{lem:dsfs_main_lemma}) transforms a malicious DSFS
+argument prover into a malicious basic Fiat--Shamir argument prover. It compares their
+output statements, NARG strings, verifier results, and query-answer traces after applying
+\(\DSFSTraceTransform\). Following~\cite[Section~5]{CO25}, we define \(\DSFSBacktrack\) and \(\DSFSLookahead\),
+then \(\DSFSProverTransform\) and \(\DSFSTraceTransform\), bound the bad events and aborts, and prove the lemma
+through four hybrid transitions.
+
 \begin{definition}[\(L\): rate-block budget]
   \label{def:dsfs_query_error}
   Let \(\SpongeRate>0\) be the sponge rate, \(\SaltLength\) the salt length in alphabet symbols,
@@ -21,8 +31,163 @@
   Each summand counts rate blocks, not messages. The salt and first prover
   message may share a rate block, so \(L\) is an upper bound rather than an exact count.
   This includes salt absorption; the paper's Eq.~(8) uses \(\SpongeProverMessageBlockCount+\SpongeVerifierMessageBlockCount\).
+  The main-lemma parameters \(\theta_\star,\eta_\star\) are given in
+  \Cref{def:dsfs_main_lemma_bounds}.
 \lean{ProtocolSpec.L_totalRateBlocks}
 \leanok
 \end{definition}
 
+\begin{definition}[Main-lemma parameters]
+\label{def:dsfs_main_lemma_bounds}
+\lean{DuplexSpongeFS.KeyLemma.θStar, DuplexSpongeFS.KeyLemma.ηStar}
+\leanok
+\uses{def:dsfs_codec, def:counted_queries, def:dsfs_query_error}
+For query budgets \((\SpongeHashQueryBound,\SpongePermutationQueryBound,\SpongeInversePermutationQueryBound)\), rate-block budget \(L\), and decoding biases \(\DSFSCodecBias{i}\), put
+\(\SpongeQueryBudget:=\SpongeHashQueryBound+\SpongePermutationQueryBound+\SpongeInversePermutationQueryBound+L+1\). Define
+\begin{equation*}
+\begin{gathered}
+  \DSFSCodecSoundnessBound(q):=q\max_i\DSFSCodecBias{i}+\sum_i\DSFSCodecBias{i},\\
+  \theta_{\star}:=\SpongePermutationQueryBound,\qquad
+  \eta_{\star}:=\frac{3\SpongeQueryBudget^2}{|\Alphabet|^{\SpongeCapacity}}
+    +\DSFSCodecSoundnessBound(\SpongePermutationQueryBound).
+\end{gathered}
+\end{equation*}
+Here \(\DSFSCodecSoundnessBound\) is the codec-bias contribution; \(\theta_\star\) is the transformed-query budget. The sum and maximum range over verifier-message positions and are zero if there are none.
+\end{definition}
+
+\begin{lemma}[Uniform DSFS error bound]
+  \label{lem:dsfs_error_envelope}
+  Let \(\PublicOracleQueryBound\) bound the prover's \(\SpongeOracles\) queries, let \(L\) be the salt-inclusive
+  rate-block budget of \Cref{def:dsfs_query_error}, and let \(\DSFSCodecBias{i}\) be
+  the codec decoding bias at verifier-message position \(i\). Sums and maxima range over
+  these positions, with value zero if there are none.
+  The main-lemma error with this combined budget is
+  \begin{equation*}
+    \eta_{\star}^{\mathrm{total}}(\PublicOracleQueryBound,L)\defeq
+      \frac{3\,(\PublicOracleQueryBound+L+1)^2}{|\Alphabet|^{\SpongeCapacity}}
+        +\DSFSCodecSoundnessBound(\PublicOracleQueryBound).
+  \end{equation*}
+  In particular, \(\eta_{\star}^{\mathrm{total}}(\PublicOracleQueryBound,L)=\eta_{\star}(0,\PublicOracleQueryBound,0,L)\).
+  If the per-oracle query bounds satisfy \(\SpongeHashQueryBound+\SpongePermutationQueryBound+\SpongeInversePermutationQueryBound\leq \PublicOracleQueryBound\), then
+  \(\eta_{\star}\leq\eta_{\star}^{\mathrm{total}}(\PublicOracleQueryBound,L)\).
+  The collision term counts the adversary's budget \(\PublicOracleQueryBound\) together with the honest verifier's
+  at most \(L\) permutation calls and its one \(\SpongeStart\) hash query, so no lower bound on
+  \(\PublicOracleQueryBound\) is needed.
+  \lean{DuplexSpongeFS.ηStarTotal,
+    DuplexSpongeFS.etaStar_le_etaStarTotal}
+  \uses{def:dsfs_main_lemma_bounds}
+  \leanok
+\end{lemma}
+
+\begin{proof}
+  The identity follows by substituting \((0,\PublicOracleQueryBound,0)\) in the definition of \(\eta_{\star}\).
+  Since \(\SpongeHashQueryBound+\SpongePermutationQueryBound+\SpongeInversePermutationQueryBound\leq \PublicOracleQueryBound\) and \(\SpongeQueryBudget=\SpongeHashQueryBound+\SpongePermutationQueryBound+\SpongeInversePermutationQueryBound+L+1\), the collision term
+  is monotone in the budget. The bias terms follow from \(\SpongePermutationQueryBound\leq \PublicOracleQueryBound\) and nonnegative biases.
+  \leanok
+\end{proof}
+
+\begin{remark}[Size of the collision term]
+  \label{rem:dsfs_collision_term_size}
+  Since \(\PublicOracleQueryBound+L+1\leq2\max\{\PublicOracleQueryBound,L+1\}\), the collision term of \(\eta_{\star}^{\mathrm{total}}(\PublicOracleQueryBound,L)\)
+  is at most \(12\max\{\PublicOracleQueryBound,L+1\}^2/|\Alphabet|^{\SpongeCapacity}\). For \(\PublicOracleQueryBound>L\), this gives the bound
+  \(12\PublicOracleQueryBound^2/|\Alphabet|^{\SpongeCapacity}\).
+\end{remark}
+
+Fix a public-coin IP with nondegenerate rounds (\Cref{def:dsfs_nondegenerate_rounds}),
+a codec, and an injective salt encoding. All protocol and oracle spaces are finite.
+The IP has no external oracle access; the argument prover may use private randomness.
+Let \(\NARGVerifier\) and \(\NARGVerifier_{\mathsf{std}}\) be its DSFS and basic-FS
+verifiers. Use \(L\) and \(\DSFSCodecSoundnessBound\) from
+\Cref{def:dsfs_query_error,def:dsfs_main_lemma_bounds}.
+
+\begin{lemma}[Main lemma]
+\label{lem:dsfs_main_lemma}
+\lean{DuplexSpongeFS.KeyLemma.discreteTVDist_dsfs_canonicalFS_le, DuplexSpongeFS.KeyLemma.isQueryBoundP_verifierMessage_d2sAlgo}
+\leanok
+\uses{def:dsfs_nondegenerate_rounds, def:dsfs_d2salgo, def:dsfs_d2strace, def:dsfs_main_lemma_hybrids, def:dsfs_main_lemma_bounds, lem:dsfs_error_envelope}
+There exist algorithms \(\DSFSProverTransform\) and \(\DSFSTraceTransform\) such that,
+for every \((\SpongeHashQueryBound,\SpongePermutationQueryBound,\SpongeInversePermutationQueryBound)\)-query
+argument prover \(\NARGMaliciousProver\), the two distributions
+\begin{equation*}
+\begin{array}{l@{\qquad}l}
+\DSFSSymbol_{\NARGMaliciousProver}:&
+\begin{array}{l}
+(\SpongeOracles)\gets\SpongeOracleDistribution\\
+(\Instance,\NARGString)\xleftarrow{\QueryLog_{\NARGMaliciousProver}}\NARGMaliciousProver^{\SpongeOracles}\\
+b\xleftarrow{\QueryLog_{\NARGVerifier}}\NARGVerifier^{\SpongeHash,\SpongePermutation}(\Instance,\NARGString)\\
+\QueryLog\gets\DSFSTraceTransform(\QueryLog_{\NARGMaliciousProver}\concat\QueryLog_{\NARGVerifier})\\
+\mathsf{return}\ (b,\Instance,\NARGString,\QueryLog)
+\end{array}\\[1em]
+\mathsf{BasicFS}_{\NARGMaliciousProver}:&
+\begin{array}{l}
+\OracleFamily\gets\FSOracleDistribution\\
+(\Instance,\NARGString)\xleftarrow{\QueryLog_{\NARGMaliciousProver}}\DSFSProverTransform^{\OracleFamily}(\NARGMaliciousProver)\\
+b\xleftarrow{\QueryLog_{\NARGVerifier}}\NARGVerifier_{\mathsf{std}}^{\OracleFamily}(\Instance,\NARGString)\\
+\QueryLog:=\QueryLog_{\NARGMaliciousProver}\concat\QueryLog_{\NARGVerifier}\\
+\mathsf{return}\ (b,\Instance,\NARGString,\QueryLog)
+\end{array}
+\end{array}
+\end{equation*}
+have statistical distance at most
+\begin{equation*}
+\eta_\star:=
+\frac{3(\SpongeHashQueryBound+\SpongePermutationQueryBound+\SpongeInversePermutationQueryBound+L+1)^2}
+ {|\Alphabet|^{\SpongeCapacity}}
++\DSFSCodecSoundnessBound(\SpongePermutationQueryBound).
+\end{equation*}
+Moreover, \(\DSFSProverTransform(\NARGMaliciousProver)\) makes at most
+\(\theta_\star:=\SpongePermutationQueryBound\) basic-FS verifier-message queries.
+\end{lemma}
+
+The displays identify each DSFS salt with its encoded basic-FS salt, so both outputs
+use the same NARG-string space. The verifier result \(b\) is a Boolean decision or
+\(\bot_{\mathrm V}\) if no result is returned; either way, the instance, NARG string, and tagged query logs are retained.
+Trace translation samples missing LookAhead blocks independently and returns the empty
+log on failure. These conventions are specified in \Cref{def:dsfs_main_lemma_hybrids}.
+
+\begin{proof}
+\lean{DuplexSpongeFS.KeyLemma.hybridBounds_sum_eq_etaStar}
+\uses{def:dsfs_main_lemma_bounds, claim:dsfs_main_hyb0_hyb1, claim:dsfs_main_hyb1_hyb2, claim:dsfs_main_hyb2_hyb3, claim:dsfs_main_hyb3_hyb4, lem:dsfs_d2salgo_query_complexity}
+Use the concrete transformations \(\DSFSProverTransform\) and \(\DSFSTraceTransform\) defined below.
+The hybrid notation names these same endpoint experiments:
+\begin{equation*}
+\Hyb{0}(\NARGMaliciousProver)=\DSFSSymbol_{\NARGMaliciousProver},
+\qquad
+\Hyb{4}(\NARGMaliciousProver)=\mathsf{BasicFS}_{\NARGMaliciousProver}.
+\end{equation*}
+Put \(B=\DSFSCodecSoundnessBound(\SpongePermutationQueryBound)\) and
+\(K=|\Alphabet|^{\SpongeCapacity}\). The four verified transitions give
+\begin{equation*}
+\begin{aligned}
+\StatisticalDistance{\Hyb{0}}{\Hyb{4}}
+&\leq \sum_{j=0}^{3}\StatisticalDistance{\Hyb{j}}{\Hyb{j+1}}\\
+&\leq \frac{\SpongeQueryBudget^2}{K}
+       +\left(B+\frac{\SpongeQueryBudget^2}{K}\right)+0
+       +\frac{\SpongeQueryBudget^2}{K}
+ =\eta_{\star}.
+\end{aligned}
+\end{equation*}
+Here the second hop uses the third term of the minimum. The last hop charges the
+combined prover/verifier
+trace, including the state inherited from the prover. These are precisely the
+bounds of \Cref{claim:dsfs_main_hyb0_hyb1},
+\Cref{claim:dsfs_main_hyb1_hyb2}, \Cref{claim:dsfs_main_hyb2_hyb3}, and
+\Cref{claim:dsfs_main_hyb3_hyb4}.
+The query bound is proved separately from the statistical-distance bound.
+The transform \(\DSFSProverTransform\) makes at most one verifier-message query per
+permutation query of the malicious argument prover, giving \(\theta_{\star}=\SpongePermutationQueryBound\) by
+\Cref{lem:dsfs_d2salgo_query_complexity}.
+\leanok
+\end{proof}
+
+The error has two distinct sources: the codec transition accounts for decoding bias and
+the bad event on the combined trace, while the first and final transitions charge collisions in the combined
+prover/verifier execution. In particular, the final transition must account for state
+inherited from the prover, not just fresh verifier queries. The hybrid analysis below
+explains these charges; no running-time bound for the transformations is asserted.
+
 \input{oracle_reductions/dsfs/main-lemma-procedures}
+
+\input{oracle_reductions/dsfs/main-lemma-bad-events}
+
+\input{oracle_reductions/dsfs/main-lemma-hybrids}
