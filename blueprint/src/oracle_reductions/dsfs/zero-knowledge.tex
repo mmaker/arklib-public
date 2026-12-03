@@ -1,89 +1,15 @@
-\subsection{DSFS zero knowledge}
+\subsection{Zero Knowledge}
 \label{sec:duplex_sponge_zero_knowledge}
 
-This section formalizes the zero-knowledge reduction for the duplex-sponge Fiat--Shamir (DSFS) transformation of Chiesa and Orr\`u~\cite{CO25}. The argument passes through the paper's adaptive zero-knowledge experiments:
-\begin{equation*}
-  \Distribution_{\mathrm{real}}=\Hyb{0}
-    \longrightarrow\Hyb{1}
-    \longrightarrow\Distribution_{\mathrm{sim}}.
-\end{equation*}
-Here equality with \(\Hyb{0}\) is equality of output distributions. The hybrid runs the honest prover through the entire IP schedule, including steps after its last prover message. Omitting these extra steps preserves the NARG string and the adversary's output distribution: both versions use the same sampled \(\SpongeOracles\), which these steps do not modify. Permutation programming gives the first transition, including the honest sponge's capacity-collision cost. The remaining transitions use the verifier message-decoding bias and the public-coin honest-verifier zero-knowledge guarantee of \Cref{def:hvzk}. Throughout, \(\IPHonestVerifierView(\IPProver,\Instance,\WitnessValue)\) denotes the honest-verifier view random variable from \Cref{def:ip_verifier_view}, specialized to uniform independent verifier messages and private uniform prover coins. The final IP and NARG verification procedures are not executed in these zero-knowledge experiments.
-
-The result fixes the protocol, finite oracle spaces, sponge parameters and codec, and uses independent uniform samples for private randomness. It assumes the nondegenerate-rounds condition stated below. No polynomial running-time guarantee is formalized.
-
-\subsubsection{DSFS simulator}
-
-Write \(\Alphabet\) for the alphabet, \(\SpongeRate>0\) for the rate, \(\SpongeCapacity>0\) for the capacity, and \(\SaltLength\) for the salt length in alphabet symbols. Instantiate \Cref{def:adaptive_zk} with \((\SpongeOracles)\leftarrow\SpongeOracleDistribution\) and permutation programming. The interactive prover uses only private uniform randomness; the theorem does not add an arbitrary stateful auxiliary oracle to that prover. The adversary's budget \(\PublicOracleQueryBound\) counts its queries to \(\SpongeOracles\) before and after receiving the NARG string, excluding private randomness. In particular, it bounds the permutation queries before receiving the NARG string.
-
-\begin{definition}[DSFS simulator]
-  \label{def:dsfs_zk_simulator}
-  Let \(\Alphabet\) be the finite alphabet, \(\SpongeRate,\SpongeCapacity>0\) the sponge rate and capacity, and \(\SaltLength\in\mathbb N\) the salt length in alphabet symbols. Let \(\IPHVZKSimulator\) be a simulator for the public-coin view \(\IPHonestVerifierView(\IPProver,\Instance,\WitnessValue)\) of \Cref{def:hvzk}. This simulator takes only the statement \(\Instance\) and uses private randomness; it does not receive the witness or query the DSFS oracles. Let \(\IPProverPositions,\IPVerifierPositions\) be the prover- and verifier-message positions in protocol order, and let \(\IPProverMessageEncodedLength(i),\IPVerifierMessageEncodedLength(i)\) be their encoded lengths. The decoder \(\CodecDecoder_i:\Alphabet^{\IPVerifierMessageEncodedLength(i)}\to\IPVerifierMessageSpace{i}\) is surjective, where \(\IPVerifierMessageSpace{i}\) is the finite nonempty verifier-message space. Write \(\CodecDecoder^{-1}_{\mathsf{unif}}(\IPVerifierMessages)\) for independently sampling each encoded verifier message uniformly among the encodings that decode to \(\IPVerifierMessage_i\). The DSFS simulator receives \(\Instance\) and query access to the original \(\SpongeHash,\SpongePermutation\). It returns a NARG string \(\NARGString\) and an oracle programming list \(\OracleProgramming\) of permutation query-answer pairs, as follows:
-  \begin{equation*}
-  \left[\begin{array}{l}
-    (\Instance',\IPVerifierMessages,\IPProverMessages)\leftarrow\IPHVZKSimulator(\Instance);\\
-    \EncodedIPVerifierMessages\leftarrow\CodecDecoder^{-1}_{\mathsf{unif}}(\IPVerifierMessages);\\
-    (\NARGString,\OracleProgramming)\leftarrow\DSFSCompile^{\SpongeHash,\SpongePermutation}_{\Instance}(\IPProverMessages,\EncodedIPVerifierMessages);\\
-    \text{return }(\NARGString,\OracleProgramming).
-  \end{array}\right]
-  \end{equation*}
-  Here \((\IPProverMessages,\IPVerifierMessages)\) is an IP transcript (\Cref{def:transcript}) with prover messages \(\IPProverMessages=(\IPProverMessage_i)_{i\in \IPProverPositions}\) and verifier messages \(\IPVerifierMessages=(\IPVerifierMessage_i)_{i\in \IPVerifierPositions}\). The simulator uses its input statement \(\Instance\) to initialize the sponge, even if the IP simulator returns a different \(\Instance'\); it discards \(\Instance'\).
-
-  \(\DSFSCompile\) performs the sponge operations and assembles the NARG string and permutation updates in \cite[Construction~7.5]{CO25}. It takes prover messages \(\IPProverMessages\) and encoded verifier messages \(\EncodedIPVerifierMessages=(\EncodedIPVerifierMessage_i)_{i\in \IPVerifierPositions}\):
-  \begin{equation*}
-  \begin{gathered}
-    \DSFSCompile^{\SpongeHash,\SpongePermutation}_{\Instance}(\IPProverMessages,\EncodedIPVerifierMessages)\\[2pt]
-    \left[\begin{array}{l}
-      \SaltString\leftarrow\Uniform(\Alphabet^{\SaltLength});\\
-      \SpongeState\leftarrow\SpongeSymbol.\SpongeStart^\SpongeHash(\Instance);\\
-      \SpongeState\leftarrow\SpongeSymbol.\SpongeAbsorb^\SpongePermutation(\SpongeState,\SaltString);\quad\OracleProgramming:=[];\\
-      \text{for }j\in \IPProverPositions\cup \IPVerifierPositions\text{ in protocol order:}\\
-      \quad\text{if }j\in \IPProverPositions:\\
-      \qquad\EncodedIPProverMessage_j:=\CodecEncoder_j(\IPProverMessage_j);\\
-      \qquad\SpongeState\leftarrow\SpongeSymbol.\SpongeAbsorb^\SpongePermutation(\SpongeState,\EncodedIPProverMessage_j);\\
-      \quad\text{else }(j\in \IPVerifierPositions):\\
-      \qquad(\SpongeState,\OracleProgramming_j)\leftarrow\DSFSProgramBlocks(j,\SpongeState,\EncodedIPVerifierMessage_j);\\
-      \qquad\OracleProgramming:=\OracleProgramming\mathbin{\|}\OracleProgramming_j;\\
-      \NARGString:=(\SaltString,\IPProverMessages);\\
-      \text{return }(\NARGString,\OracleProgramming).
-    \end{array}\right]
-  \end{gathered}
-  \end{equation*}
-  Here \(\SpongeState\) contains the permutation state and both sponge cursors, \(\mathbin{\|}\) denotes list concatenation, and \(\DSFSProgramBlocks\) returns the updated sponge state together with its permutation edges. The programming list \(\OracleProgramming\) corresponds to the forward query-answer list \(\OracleProgramming_\SpongePermutation\) of \cite[Construction~7.5]{CO25}, the inverse list \(\OracleProgramming_{\SpongeInversePermutation}\) is derived from it when the edges are installed, and the hash list \(\OracleProgramming_\SpongeHash\) is empty because the hash is unchanged. All absorption uses the original permutation. The compiler produces the programming list; the simulated experiment applies it only before resuming \(\adv\).
-
-  The following \(\DSFSProgramBlocks\) corrects the padding and final sponge cursors in \cite[Construction~7.5]{CO25}. It constructs permutation edges intended to make the sponge squeeze a prescribed encoded verifier message. Write \(\SpongeState=(\SpongePermutationState,\SpongeAbsorbIndex,\SpongeSqueezeIndex)\), where \(\SpongePermutationState\in\Alphabet^{\SpongeRate+\SpongeCapacity}\) is the permutation state and \(\SpongeAbsorbIndex,\SpongeSqueezeIndex\) are the absorb and squeeze cursors, and let \(\SpongeVerifierMessageBlockCount(i):=\lceil\IPVerifierMessageEncodedLength(i)/\SpongeRate\rceil\) be the number of rate blocks. For a positive encoded length, the procedure represents a squeeze starting at \(\SpongeSqueezeIndex=\SpongeRate\):
-  \begin{equation*}
-  \begin{gathered}
-    \DSFSProgramBlocks(i,\SpongeState,\EncodedIPVerifierMessage_i)\\[2pt]
-    \left[\begin{array}{l}
-      \text{if }\IPVerifierMessageEncodedLength(i)=0:\ \text{return }(\SpongeState,[]);\\
-      d:=\SpongeRate\SpongeVerifierMessageBlockCount(i)-\IPVerifierMessageEncodedLength(i);\\
-      z\leftarrow\Uniform(\Alphabet^d);\\
-      \text{parse }\EncodedIPVerifierMessage_i\concat z=a_1\concat\cdots\concat a_{\SpongeVerifierMessageBlockCount(i)},
-        \quad a_j\in\Alphabet^{\SpongeRate};\\
-      u_0:=\SpongePermutationState;\\
-      \text{for }j=1,\ldots,\SpongeVerifierMessageBlockCount(i):\\
-      \quad c_j\leftarrow\Uniform(\Alphabet^{\SpongeCapacity});\\
-      \quad u_j:=a_j\concat c_j;\\
-      \OracleProgramming_i:=[(u_{j-1},u_j)]_{j=1}^{\SpongeVerifierMessageBlockCount(i)};\\
-      \SpongeState':=(u_{\SpongeVerifierMessageBlockCount(i)},0,1+((\IPVerifierMessageEncodedLength(i)-1)\bmod \SpongeRate));\\
-      \text{return }(\SpongeState',\OracleProgramming_i).
-    \end{array}\right]
-  \end{gathered}
-  \end{equation*}
-  Here \(a_j\) is the \(j\)th rate block, \(c_j\) its independently sampled capacity segment, and \(\OracleProgramming_i\) lists the edges in increasing block order. The padding \(z\) is independent of all capacity segments; when \(\SpongeRate\mid\IPVerifierMessageEncodedLength(i)\), \(d=0\) and \(z\) is empty.
-
-  \lean{DuplexSpongeFS.ZeroKnowledge.dsfsZKSimulator,
-    DuplexSpongeFS.ZeroKnowledge.compilePlannedView,
-    DuplexSpongeFS.ZeroKnowledge.programBlocks}
-  \uses{def:hvzk, def:transcript, def:dsfs_codec, constr:dsfs_duplex_sponge}
-  \leanok
-\end{definition}
-
-\begin{remark}[Simulator conventions]
-  The Lean implementations of Hybrids~1--3 sample their verifier-message tuples and encodings before running the prover, then compile its messages. The numbered experiment below interleaves these operations, following the presentation of~\cite[Figure~5]{CO25}. Only the current verifier message is revealed to the prover at its turn; future messages and their encodings remain hidden. The message samples and compiler coins are independent of the prover's private coins, and the compiler reads the original fixed oracles. Thus this interleaving preserves the joint distribution of the NARG string and programming list. In Hybrid~3 the decoded messages are independent uniform elements of the protocol's verifier-message spaces, exactly as in \Cref{def:ip_verifier_view}. Hybrids~1 and~2 instead use the distributions obtained by decoding uniform encodings; those distributions need not be uniform.
-\end{remark}
-
-\subsubsection{Hybrid argument}
+Let \(\mathsf{IP}=(P,V)\) be a public-coin interactive proof for a relation
+\(\mathcal R\), and let \(\mathsf{cdc}\) be a codec for \(\mathsf{IP}\) over a
+finite alphabet \(\Sigma\), with bias \(\varepsilon_{\mathrm{cdc}}\).
+Let \(\mathcal D_{\mathfrak S}\) be the ideal permutation distribution over \(\Sigma\) with
+capacity \(c\) and rate \(r\) from \Cref{def:dsfs_oracle_distribution}.
+For salt size \(\delta\), let
+\(\mathsf{NARG}=\mathsf{DSFS}[\mathsf{IP},\mathsf{cdc},\delta]\) be the
+argument for \(\mathcal R\) in that oracle model from
+\Cref{constr:dsfs_transformation}. Write \(k\) for the number of verifier messages.
 
 \begin{definition}[Nondegenerate rounds]
   \label{def:dsfs_nondegenerate_rounds}
@@ -94,195 +20,240 @@ Write \(\Alphabet\) for the alphabet, \(\SpongeRate>0\) for the rate, \(\SpongeC
   \leanok
 \end{definition}
 
-Write \(q=|\Alphabet|\). The hybrids below use nondegenerate rounds
-(\Cref{def:dsfs_nondegenerate_rounds}).
-\begin{definition}[Zero-knowledge hybrids {\cite[Figure~5]{CO25}}]
-\label{def:dsfs_zk_hybrids}
-Let \(\Alphabet\) be the finite alphabet and \(\IPProverPositions,\IPVerifierPositions\) the prover- and verifier-message positions in protocol order. Let \(\OracleFamily=(\SpongeOracles)\) be the sampled DSFS oracles. At position \(i\), \(\IPVerifierMessageEncodedLength(i)\) is the encoded length and \(\CodecDecoder_i\) the decoder to \(\IPVerifierMessageSpace{i}\). The tuples \(\IPProverMessages,\IPVerifierMessages,\EncodedIPVerifierMessages\) contain the prover messages, verifier messages and encoded verifier messages, respectively. The compiler \(\DSFSCompile^{\SpongeHash,\SpongePermutation}_{\Instance}\) of \Cref{def:dsfs_zk_simulator} turns \((\IPProverMessages,\EncodedIPVerifierMessages)\) into a salted NARG string \(\NARGString\) and an oracle programming list \(\OracleProgramming\) of permutation query-answer pairs, using the original \(\SpongeHash,\SpongePermutation\).
+\begin{theorem}[{\cite[Theorem~7.1]{CO25}, revised manuscript}]
+  \label{thm:dsfs_zk_paper}
+  If \(\mathsf{IP}\) has honest-verifier zero-knowledge error \(z_{\mathrm{IP}}\)
+  (Definition~7.3), then \(\mathsf{NARG}\) has zero-knowledge error
+  \(z_{\mathrm{NARG}}\) (Definition~7.4) such that, for every security
+  parameter \(\lambda\in\mathbb N\), query bound \(t\in\mathbb N\), and
+  instance size bound \(n\in\mathbb N\),
+  \[
+    z_{\mathrm{NARG}}(\lambda,t,n) \le
+    z_{\mathrm{IP}}(n) + F(t) + \sum_{i\in[k]}\varepsilon_{\mathrm{cdc},i}(\lambda,n),
+  \]
+  where \(H\) is the honest rate-block budget in \Cref{def:dsfs_zk_honest_budget}, and
+  \[
+    F(t)=\min\left\{1,\,
+      \frac{t}{|\Sigma|^\delta}+\frac{(t+H)^2}{|\Sigma|^c},\,
+      \frac{t}{|\Sigma|^{\min\{\delta,r\}}}+\frac{H(2t+H)}{|\Sigma|^c}
+    \right\}.
+  \]
+  \uses{def:hvzk, def:adaptive_zk, def:dsfs_codec, def:dsfs_oracle_distribution,
+    constr:dsfs_transformation, def:dsfs_zk_honest_budget}
+\end{theorem}
 
-Hybrids~1--4 install this list before resuming the adversary. For a permutation \(\SpongePermutation\) and an ordered list \(\OracleProgramming\) of permutation edges, define
-\begin{equation*}
-\begin{gathered}
-  \DSFSInstallPermutationUpdates(\SpongePermutation,\OracleProgramming)\\[2pt]
-  \left[\begin{array}{l}
-    \SpongePermutation':=\SpongePermutation;\\
-    \text{for }(a,b)\text{ in }\OracleProgramming\text{, in list order:}\\
-    \quad \SpongePermutation':=\mathsf{swap}(\SpongePermutation'(a),b)\circ \SpongePermutation';\\
-    \text{return }\SpongePermutation'.
-  \end{array}\right]
-\end{gathered}
-\end{equation*}
-For each edge \((a,b)\), swap the current output values \(\SpongePermutation'(a)\) and \(b\). If currently \(\SpongePermutation'(a)=u\) and \(\SpongePermutation'(v)=b\), the update changes
-\begin{equation*}
-  a\mapsto u,\quad v\mapsto b
-  \qquad\longrightarrow\qquad
-  a\mapsto b,\quad v\mapsto u.
-\end{equation*}
-All other mappings stay unchanged, so the update preserves bijectivity. If \(\SpongePermutation'(a)=b\) already, nothing changes. Each edge uses the permutation resulting from the preceding updates. Write \(\OracleFamily[\OracleProgramming]=(\SpongeHash,\SpongePermutation',\SpongePermutation'^{-1})\), where \(\SpongePermutation'=\DSFSInstallPermutationUpdates(\SpongePermutation,\OracleProgramming)\); the hash is unchanged. Conflicting edges can invalidate earlier ones, so transcript consistency requires the collision analysis below.
+The intermediate Lean reduction takes the Hybrid~0--1 bound of Claim~7.6 as a hypothesis.
+The final adaptive zero-knowledge theorem discharges that hypothesis with the proved
+full-salt and honest-phase estimates.
 
-The adversary \(\adv\) chooses \((\Instance,\WitnessValue)\in\Relation\) and retains private state \(\mathsf{aux}\); it resumes on input \((\mathsf{aux},\NARGString)\). Here \(\IPHVZKSimulator\) is the statement-only IP-view simulator and \(\NARGZKSimulator\) is its DSFS simulator from \Cref{def:dsfs_zk_simulator}. Write \(\NARGProver_{\mathsf{full}}\) for the salted DSFS prover that processes the full IP schedule, including terminal verifier messages. It samples a uniform salt and obtains verifier messages by actual sponge squeezing with \(\SpongePermutation\). Hybrid~0 is the real experiment of \Cref{def:adaptive_zk}:
-\begin{equation*}
-\begin{gathered}
-  \Hyb{0}(\adv)\\[2pt]
-\left[\begin{array}{rl}
-  1.& \OracleFamily=(\SpongeOracles)\leftarrow\SpongeOracleDistribution;\\
-  2.& (\Instance,\WitnessValue,\mathsf{aux})\leftarrow\adv^{\OracleFamily};\\
-  3.& \NARGString\leftarrow\NARGProver_{\mathsf{full}}^{\SpongeHash,\SpongePermutation}(\Instance,\WitnessValue);\\
-  4.& \text{return }\adv^{\OracleFamily}(\mathsf{aux},\NARGString).
-\end{array}\right]
-\end{gathered}
-\end{equation*}
-Its output distribution equals that of the optimized salted DSFS prover.
+\begin{definition}[Simulator {\cite[Construction~7.5]{CO25}}]
+  \label{def:dsfs_zk_simulator}
+  Run the honest-verifier simulator on \(x\) and sample a fresh salt.
+  Sample a uniform decoder preimage of each simulated verifier message.
+  Return the salt, the simulated prover messages, and the permutation
+  program that makes the sponge squeeze the sampled preimages.
+  \lean{DuplexSpongeFS.ZeroKnowledge.dsfsZKSimulator}
+  \uses{def:hvzk, def:dsfs_codec, constr:dsfs_duplex_sponge}
+  \leanok
+\end{definition}
 
-Hybrids~1--4 share the following numbered experiment. At each verifier-message position, execute only the sampling row labelled \(\Hyb{b}\). Here \(\CodecDecoder_i^{-1}(\IPVerifierMessage_i):=\{u\in\Alphabet^{\IPVerifierMessageEncodedLength(i)}:\CodecDecoder_i(u)=\IPVerifierMessage_i\}\) is the set of encoded preimages, and all fresh draws use independent coins. The honest prover \(\IPProver(\Instance,\WitnessValue)\) retains private state \(\mathsf{aux}_{\IPProver}\) throughout its interaction. At each scheduled message, it updates this state and may use fresh private uniform coins.
-\begin{equation*}
-\begin{gathered}
-  \Hyb{b}(\adv),\qquad b\in\{1,2,3,4\}\\[2pt]
-\left[\begin{array}{rl}
-  1.& \OracleFamily=(\SpongeOracles)\leftarrow\SpongeOracleDistribution;\\
-  2.& (\Instance,\WitnessValue,\mathsf{aux})\leftarrow\adv^{\OracleFamily};\\
-  3.& \SaltString\leftarrow\Uniform(\Alphabet^{\SaltLength});\\
-  4.& \SpongeState\leftarrow\SpongeSymbol.\SpongeStart^\SpongeHash(\Instance);\\
-  5.& \SpongeState\leftarrow\SpongeSymbol.\SpongeAbsorb^\SpongePermutation(\SpongeState,\SaltString);\quad\OracleProgramming:=[];\\
-  6.& \HybFourAlt{\text{if }b=4:\quad(\Instance',\IPVerifierMessages,\IPProverMessages)\leftarrow\IPHVZKSimulator(\Instance);}\\
-  7.& \text{if }b\in\{1,2,3\}:\quad\text{start }\IPProver(\Instance,\WitnessValue)\text{ with private state }\mathsf{aux}_{\IPProver};\\
-  8.& \text{for }i\in \IPProverPositions\cup \IPVerifierPositions\text{ in protocol order:}\\
-  9.& \quad\text{if }i\in \IPProverPositions:\\
-  10.& \qquad\text{if }b\in\{1,2,3\}:\quad
-    \text{receive }\IPProverMessage_i\text{ from }\IPProver;\quad\text{update }\mathsf{aux}_{\IPProver};\\
-  11.& \qquad\SpongeState\leftarrow
-    \SpongeSymbol.\SpongeAbsorb^\SpongePermutation(\SpongeState,\CodecEncoder_i(\IPProverMessage_i));\\
-  12.& \quad\text{else }(i\in \IPVerifierPositions):\\
-  13.& \qquad\HybOneAlt{\Hyb{1}:\quad\EncodedIPVerifierMessage_i\leftarrow\Uniform(\Alphabet^{\IPVerifierMessageEncodedLength(i)});\quad
-    \IPVerifierMessage_i:=\CodecDecoder_i(\EncodedIPVerifierMessage_i);}\\[2pt]
-  & \qquad\HybTwoAlt{\Hyb{2}:\quad\EncodedIPVerifierMessage'_i\leftarrow\Uniform(\Alphabet^{\IPVerifierMessageEncodedLength(i)});\quad
-    \IPVerifierMessage_i:=\CodecDecoder_i(\EncodedIPVerifierMessage'_i);\quad
-    \EncodedIPVerifierMessage_i\leftarrow\Uniform(\CodecDecoder_i^{-1}(\IPVerifierMessage_i));}\\[2pt]
-  & \qquad\HybThreeAlt{\Hyb{3}:\quad\IPVerifierMessage_i\leftarrow\Uniform(\IPVerifierMessageSpace{i});\quad
-    \EncodedIPVerifierMessage_i\leftarrow\Uniform(\CodecDecoder_i^{-1}(\IPVerifierMessage_i));}\\[2pt]
-  & \qquad\HybFourAlt{\Hyb{4}:\quad\EncodedIPVerifierMessage_i\leftarrow\Uniform(\CodecDecoder_i^{-1}(\IPVerifierMessage_i));}\\[2pt]
-  14.& \qquad(\SpongeState,\OracleProgramming_i)\leftarrow
-    \DSFSProgramBlocks(i,\SpongeState,\EncodedIPVerifierMessage_i);\\
-  15.& \qquad\OracleProgramming:=\OracleProgramming\mathbin{\|}\OracleProgramming_i;\\
-  16.& \qquad\text{if }b\in\{1,2,3\}:\quad
-    \text{send }\IPVerifierMessage_i\text{ to }\IPProver;\quad\text{update }\mathsf{aux}_{\IPProver};\\
-  17.& \text{end for};\\
-  18.& \NARGString:=(\SaltString,\IPProverMessages);\\
-  19.& \SpongePermutation':=\DSFSInstallPermutationUpdates(\SpongePermutation,\OracleProgramming);\\
-  20.& \text{return }\adv^{\SpongeHash,\SpongePermutation',\SpongePermutation'^{-1}}(\mathsf{aux},\NARGString).
-\end{array}\right]
-\\[4pt]
-\HybOneAlt{\Hyb{1}}\quad\HybTwoAlt{\Hyb{2}}\quad
-\HybThreeAlt{\Hyb{3}}\quad\HybFourAlt{\Hyb{4}}
-\end{gathered}
-\end{equation*}
-The loop includes all protocol positions, including terminal verifier messages. In Hybrids~1--3, the prover derives \(\IPProverMessage_i\) at step~10 from its current private state and receives \(\IPVerifierMessage_i\) only at step~16. Hybrid~4 instead uses the message tuples from step~6 throughout the loop, without running \(\IPProver\). The salt, sponge operations, list accumulation and NARG-string assembly expand \(\DSFSCompile\) from \Cref{def:dsfs_zk_simulator}, now interleaved with prover execution and verifier-message sampling. They use the original input \(\Instance\) and original \(\SpongeHash,\SpongePermutation\) throughout; \(\Instance'\) is discarded. The entire programming list is installed only at step~19, after the loop and before resuming \(\adv\). Hybrid~4 has the same output distribution as the simulated experiment \(\Distribution_{\mathrm{sim}}(\NARGZKSimulator,\adv)\) for the simulator above. For \(i\in \IPVerifierPositions\), \(\DSFSCodecBias{i}\) denotes the codec's statistical-distance bound between \(\CodecDecoder_i(\Uniform(\Alphabet^{\IPVerifierMessageEncodedLength(i)}))\) and \(\Uniform(\IPVerifierMessageSpace{i})\) (\Cref{def:dsfs_codec}); all codec sums below range over \(\IPVerifierPositions\).
-\lean{DuplexSpongeFS.ZeroKnowledge.hyb0Exp, DuplexSpongeFS.ZeroKnowledge.hyb1Exp,
-  DuplexSpongeFS.ZeroKnowledge.hyb2Exp, DuplexSpongeFS.ZeroKnowledge.hyb3Exp,
-  DuplexSpongeFS.ZeroKnowledge.hyb4Exp,
-  DuplexSpongeFS.ZeroKnowledge.dsfsProgrammedQueryImpl,
-  DuplexSpongeFS.ZeroKnowledge.evalDist_hyb4Exp_eq_executableSimExp}
-\uses{def:adaptive_zk, def:ip_verifier_view, def:dsfs_zk_simulator, def:dsfs_codec}
+\begin{definition}[Hybrids {\cite[Figure~5]{CO25}}]
+  \label{def:dsfs_zk_hybrids}
+  After the adversary chooses an instance and witness, the experiments
+  generate its proof as follows.
+  \begin{itemize}
+    \item \(\Hyb{0}\) runs the reference DSFS prover.
+    \item \(\Hyb{1}\) runs the honest IP prover with verifier messages decoded
+      from independent uniform encodings.
+    \item \(\Hyb{2}\) additionally resamples each encoding uniformly in its decoder fiber.
+    \item \(\Hyb{3}\) starts with uniform verifier messages and encodes them as in \(\Hyb{2}\).
+    \item \(\Hyb{4}\) draws both parties' messages from the simulated IP view and encodes them
+      as in \(\Hyb{3}\).
+  \end{itemize}
+  Hybrids 1--4 program the permutation to squeeze the chosen encodings
+  before resuming the adversary. Hybrid 4 is the simulated adaptive
+  zero-knowledge experiment.
+  \lean{DuplexSpongeFS.ZeroKnowledge.hyb0Exp, DuplexSpongeFS.ZeroKnowledge.hyb1Exp,
+    DuplexSpongeFS.ZeroKnowledge.hyb2Exp, DuplexSpongeFS.ZeroKnowledge.hyb3Exp,
+    DuplexSpongeFS.ZeroKnowledge.hyb4Exp,
+    DuplexSpongeFS.ZeroKnowledge.evalDist_hyb4Exp_eq_executableSimExp}
+  \uses{def:adaptive_zk, def:dsfs_zk_simulator}
+  \leanok
+\end{definition}
+
+\begin{lemma}[{\cite[Claim~7.6]{CO25}, revised manuscript}]
+  \label{lem:dsfs_zk_hyb0_hyb1_paper}
+  The statistical distance between \(\Hyb{0}\) and \(\Hyb{1}\) is at most
+  \(F(t_{\mathsf p}+t_{\mathsf p^{-1}})\), where \(t_{\mathsf p}\) and
+  \(t_{\mathsf p^{-1}}\) bound the adversary's forward and inverse permutation queries,
+  respectively.
+  \uses{def:dsfs_zk_hybrids}
+\end{lemma}
+
+\begin{definition}[Honest rate-block budget]
+\label{def:dsfs_zk_honest_budget}
+For salt length \(\SaltLength\) in alphabet symbols and sponge rate \(\SpongeRate\), let \(H=L_{\SaltLength}+\SpongeProverMessageBlockCount+\SpongeVerifierMessageBlockCount\) be the honest rate-block budget: the \(L_{\SaltLength}=\lceil\SaltLength/\SpongeRate\rceil\) salt blocks plus the sums \(\SpongeProverMessageBlockCount\) and \(\SpongeVerifierMessageBlockCount\) of the rate-block lengths of the encoded prover messages and verifier messages, rounding up each round separately.
+\lean{DuplexSpongeFS.ZeroKnowledge.TaggedBounds.blockPrefixCost, DuplexSpongeFS.ZeroKnowledge.TaggedCapacity.budget, DuplexSpongeFS.ZeroKnowledge.HonestPhase.honestBudget}
 \leanok
 \end{definition}
 
-% Keep paper hybrid transitions as items; supporting estimates remain inside their proofs.
-\begin{lemma}[\(\Hyb{1}\equiv\Hyb{2}\) {\cite[Claim~7.9]{CO25}}]
-  \label{lem:dsfs_zk_hyb1_hyb2}
-  In \Cref{def:dsfs_zk_hybrids}, Hybrid~1 samples encoded verifier messages uniformly; Hybrid~2 additionally resamples each encoding uniformly among those with the same decoding. At verifier-message position \(i\), with alphabet \(\Alphabet\), encoded length \(\IPVerifierMessageEncodedLength(i)\), and decoder \(\CodecDecoder_i\), these steps are
+\begin{lemma}[\(\Hyb{0}\approx\Hyb{1}\)]
+  \label{lem:dsfs_zk_first_hybrid}
+  The formal version of~\cite[Claim~7.6]{CO25}, comparing the experiments of \Cref{def:dsfs_zk_hybrids}. Write \(\Alphabet\) for the sponge alphabet. At verifier-message position \(i\), let \(\SpongeState'_i\) be the state immediately before Squeeze, and \(\IPVerifierMessageEncodedLength(i)\) the encoded verifier-message length. The Squeeze step changes from using the actual permutation to independently chosen encoded messages and proposed permutation pairs:
   \begin{equation*}
   \begin{aligned}
-    \Hyb{1}:\quad &\EncodedIPVerifierMessage_i\leftarrow\Uniform(\Alphabet^{\IPVerifierMessageEncodedLength(i)});\quad
-      \IPVerifierMessage_i:=\CodecDecoder_i(\EncodedIPVerifierMessage_i);\\
-    \Hyb{2}:\quad &\EncodedIPVerifierMessage'_i\leftarrow\Uniform(\Alphabet^{\IPVerifierMessageEncodedLength(i)});\quad
-      \IPVerifierMessage_i:=\CodecDecoder_i(\EncodedIPVerifierMessage'_i);\quad
-      \EncodedIPVerifierMessage_i\leftarrow\Uniform(\CodecDecoder_i^{-1}(\IPVerifierMessage_i)).
+    \Hyb{0}:\quad &(\EncodedIPVerifierMessage_i,\SpongeState_i)
+      \leftarrow\SpongeSymbol.\SpongeSqueeze^\SpongePermutation(\SpongeState'_i,\IPVerifierMessageEncodedLength(i));\\
+    \Hyb{1}:\quad &\EncodedIPVerifierMessage_i\leftarrow\Uniform(\Alphabet^{\IPVerifierMessageEncodedLength(i)}),\qquad
+      (\SpongeState_i,\OracleProgramming_i)\leftarrow
+        \DSFSProgramBlocks(i,\SpongeState'_i,\EncodedIPVerifierMessage_i).
   \end{aligned}
   \end{equation*}
-  Here \(\CodecDecoder_i^{-1}(\IPVerifierMessage_i)\) is the set of encodings that decode to \(\IPVerifierMessage_i\). Both use the same honest prover, DSFS compilation, and oracle programming strategy for Squeeze steps: \(\DSFSProgramBlocks\) constructs the permutation pairs, and \(\DSFSInstallPermutationUpdates\) applies their concatenation before resuming the adversary. For every adversary \(\adv\) that always chooses \((\Instance,\WitnessValue)\in\Relation\), \(\Hyb{1}(\adv)\) and \(\Hyb{2}(\adv)\) have identical output distributions.
-  \lean{DuplexSpongeFS.ZeroKnowledge.evalDist_hyb1Exp_eq_hyb2Exp}
-  \uses{def:dsfs_zk_hybrids, def:dsfs_codec}
+  Both give \(\IPVerifierMessage_i:=\CodecDecoder_i(\EncodedIPVerifierMessage_i)\) to the honest prover, where \(\CodecDecoder_i\) is the codec decoder. The Lean implementation of \(\Hyb{1}\) samples the independent tuple \(\EncodedIPVerifierMessages\) before running the prover and compiling its messages; the experiment in Figure~5 samples its coordinates as needed. When resumed, the adversary uses \((\SpongeOracles)\) in \(\Hyb{0}\) and \((\SpongeHash,\SpongePermutation',\SpongePermutation'^{-1})\) in \(\Hyb{1}\), where \(\SpongePermutation'=\DSFSInstallPermutationUpdates(\SpongePermutation,\OracleProgramming)\) and \(\OracleProgramming\) concatenates the lists \(\OracleProgramming_i\). Write \(q=|\Alphabet|\) for the alphabet size, let \(\SpongeRate,\SpongeCapacity\) be the sponge rate and capacity, and let \(\SaltLength\) be the salt length in alphabet symbols. Put \(H=\lceil\SaltLength/\SpongeRate\rceil+\SpongeProverMessageBlockCount+\SpongeVerifierMessageBlockCount\), where \(\SpongeProverMessageBlockCount,\SpongeVerifierMessageBlockCount\) sum the rounded rate-block lengths of prover and verifier messages (\Cref{def:dsfs_zk_honest_budget}). Set \(\PublicOracleQueryBound:=\SpongePermutationQueryBound+\SpongeInversePermutationQueryBound\). For an adversary \(\adv\) that always chooses \((\Instance,\WitnessValue)\in\Relation\) and, before receiving the NARG string, makes at most \(\PublicOracleQueryBound\) queries to \(\SpongePermutation,\SpongeInversePermutation\) together on every response path, and a protocol with nondegenerate rounds (\Cref{def:dsfs_nondegenerate_rounds}),
+  \begin{equation*}
+    \StatisticalDistance{\Hyb{0}(\adv)}{\Hyb{1}(\adv)}
+      \leq\min\left\{1,\frac{\PublicOracleQueryBound}{q^{\SaltLength}}+\frac{(\PublicOracleQueryBound+H)^2}{q^{\SpongeCapacity}},
+        \frac{\PublicOracleQueryBound}{q^{\min\{\SaltLength,\SpongeRate\}}}+\frac{H(2\PublicOracleQueryBound+H)}{q^{\SpongeCapacity}}\right\}.
+  \end{equation*}
+  It suffices to bound the adversary's permutation queries before receiving the NARG string; arbitrary oracle access after receiving the NARG string is included in the statistical-distance argument. Each nonconstant term accounts for salt-prefix hits and capacity collisions. The last term is linear in \(\PublicOracleQueryBound\) and quadratic in the entire honest budget \(H\), including salt absorption and prover-message absorption. If \(\SaltLength\le \SpongeRate\), the salt terms agree and the last term is at most the preceding term. For longer salts, retain the smaller of the two complete estimates.
+
+  The budget \(\PublicOracleQueryBound+H\) counts the adversary's permutation queries before receiving the NARG string and all honest permutation calls, including terminal verifier messages, even when \(\PublicOracleQueryBound=0\). Omitting those terminal steps preserves the real experiment's output distribution, but the simulator processes the entire schedule, so \(H\) retains their cost. No assumption \(\SaltLength\le \SpongeRate\), or comparison between \(\PublicOracleQueryBound\) and \(H\), is imposed.
+  \lean{DuplexSpongeFS.ZeroKnowledge.discreteTVDist_hyb0Exp_hyb1Exp_le_min,
+    DuplexSpongeFS.ZeroKnowledge.hyb0Exp, DuplexSpongeFS.ZeroKnowledge.hyb1Exp,
+    DuplexSpongeFS.ZeroKnowledge.hyb0Hyb1Error,
+    DuplexSpongeFS.ZeroKnowledge.hyb0Hyb1LinearError,
+    DuplexSpongeFS.ZeroKnowledge.hyb0Hyb1MinError}
+  \uses{def:dsfs_nondegenerate_rounds, def:dsfs_zk_honest_budget, def:dsfs_zk_hybrids, def:counted_queries}
   \leanok
 \end{lemma}
 \begin{proof}
-  \uses{lem:dsfs_bias_map_and_back}
-  For a uniform encoded message, resampling uniformly in the fiber of its decoding preserves the joint distribution of the encoded message and its decoding. Applying this independently to every verifier message leaves the complete hybrid unchanged, since all remaining steps are identical.
+  Compare the actual and programmed executions through a common subdistribution: probability mass retained in both experiments without renormalization. Their statistical distance is bounded by the mass not retained; this is not conditioning on a good event. Retain the adversary's complete permutation table, but count new capacity collisions only during the honest phase. This changes the collision accounting, not the execution. Missing mass is bounded by the union of two events:
+  \begin{itemize}
+    \item \emph{Salt-prefix hit} (\cite[Claim~7.7]{CO25}): absorbing the salt and a fixed prefix of encoded prover messages can be replayed entirely through recorded permutation edges, ending at a state \(u\) for which the recorded permutation table already contains a pair \((u,v)\). Such a replay fixes the first \(\min\{\SaltLength,\SpongeRate\}\) salt symbols to those of a recorded input. Counting the remaining salt suffix gives \((\SpongePermutationQueryBound+\SpongeInversePermutationQueryBound)/q^{\min\{\SaltLength,\SpongeRate\}}\), for an arbitrary prefix table. Here the salt is sampled independently of the prover messages, which were generated against the independently sampled verifier messages before compilation. The boundary is the first verifier-message position, so no union over positions is needed.
+    \item \emph{Honest-phase capacity collision} (\cite[Claim~7.8]{CO25}): a fresh ordinary or programmed answer has the query's capacity or a capacity already present at an earlier endpoint. Replayed ordinary edges are exempt. Only the at most \(H\) honest calls generate newly charged collisions; the prefix contributes endpoints to the total budget \(\SpongePermutationQueryBound+\SpongeInversePermutationQueryBound+H\). The probability is at most \(H(2(\SpongePermutationQueryBound+\SpongeInversePermutationQueryBound)+H)/q^{\SpongeCapacity}\). Collisions solely between adversarial queries are not charged.
+  \end{itemize}
+  For a fresh permutation answer, all excluded (already used) endpoints belong to the forbidden capacity set. Removing them cannot increase the probability of that set; an independent programmed answer satisfies the same full-state estimate. After \(s\) recorded calls, at most \(2s+1\) capacities are forbidden. Summing these per-call probability bounds over the honest phase gives
+  \begin{equation*}
+    \sum_{j=0}^{H-1}\frac{2(\PublicOracleQueryBound+j)+1}{q^{\SpongeCapacity}}=\frac{H(2\PublicOracleQueryBound+H)}{q^{\SpongeCapacity}}.
+  \end{equation*}
+  These bounds give the last term of the displayed minimum. The analysis counting all calls also gives the bound quadratic in \(\PublicOracleQueryBound\): project each recorded permutation pair to an edge between its input and output capacities, labelled by its input rate. Without collisions these edges form a forest with unique rate labels. The unique directed path from the fixed root to a recorded input determines at most one length-\(\SaltLength\) salt. Thus at most \(\SpongePermutationQueryBound+\SpongeInversePermutationQueryBound\) salts give a hit, yielding the denominator \(q^{\SaltLength}\), at the cost of charging all \(\SpongePermutationQueryBound+\SpongeInversePermutationQueryBound+H\) calls, whose per-call probability bounds sum to \((\SpongePermutationQueryBound+\SpongeInversePermutationQueryBound+H)^2/q^{\SpongeCapacity}\). Both analyses concern the same transition, so take their minimum. Statistical distance is also at most one. The retained full permutation permits the common resumed adversary computation to be handled by contraction of statistical distance.
   \leanok
 \end{proof}
 
-\begin{lemma}[\(\Hyb{2}\approx\Hyb{3}\) {\cite[Claim~7.10]{CO25}}]
+\begin{lemma}[{\cite[Claim~7.9]{CO25}}]
+  \label{lem:dsfs_zk_hyb1_hyb2}
+  \(\Hyb{1}\) and \(\Hyb{2}\) are perfectly indistinguishable.
+  \lean{DuplexSpongeFS.ZeroKnowledge.evalDist_hyb1Exp_eq_hyb2Exp}
+  \uses{def:dsfs_zk_hybrids}
+  \leanok
+\end{lemma}
+
+\begin{lemma}[{\cite[Claim~7.10]{CO25}}]
   \label{lem:dsfs_zk_hyb2_hyb3}
-  Let \(\IPVerifierPositions\) be the verifier-message positions, \(\Alphabet\) the alphabet and \(\IPVerifierMessageEncodedLength(i)\) the encoded length at position \(i\), with codec decoder \(\CodecDecoder_i:\Alphabet^{\IPVerifierMessageEncodedLength(i)}\to\IPVerifierMessageSpace{i}\). In \Cref{def:dsfs_zk_hybrids}, Hybrid~2 decodes uniform encoded verifier messages, whereas Hybrid~3 samples verifier messages uniformly:
-  \begin{equation*}
-  \begin{aligned}
-    \Hyb{2}:\quad &\EncodedIPVerifierMessage'_i\leftarrow\Uniform(\Alphabet^{\IPVerifierMessageEncodedLength(i)});\quad
-      \IPVerifierMessage_i:=\CodecDecoder_i(\EncodedIPVerifierMessage'_i);\\
-    \Hyb{3}:\quad &\IPVerifierMessage_i\leftarrow\Uniform(\IPVerifierMessageSpace{i}).
-  \end{aligned}
-  \end{equation*}
-  Both then sample \(\EncodedIPVerifierMessage_i\leftarrow\Uniform(\CodecDecoder_i^{-1}(\IPVerifierMessage_i))\), uniformly among encodings that decode to \(\IPVerifierMessage_i\). They use the same honest prover, DSFS compilation, and oracle programming strategy for Squeeze steps: \(\DSFSProgramBlocks\) constructs the permutation pairs, and \(\DSFSInstallPermutationUpdates\) applies their concatenation before resuming the adversary. The decoder has error bound \(\DSFSCodecBias{i}\) from \Cref{def:dsfs_codec}, meaning
-  \begin{equation*}
-    \StatisticalDistance{\CodecDecoder_i(\Uniform(\Alphabet^{\IPVerifierMessageEncodedLength(i)}))}
-      {\Uniform(\IPVerifierMessageSpace{i})}\leq\DSFSCodecBias{i}.
-  \end{equation*}
-  For every adversary \(\adv\) that always chooses \((\Instance,\WitnessValue)\in\Relation\),
-  \begin{equation*}
-    \StatisticalDistance{\Hyb{2}(\adv)}{\Hyb{3}(\adv)}
-      \leq \sum_{i\in \IPVerifierPositions}\DSFSCodecBias{i}.
-  \end{equation*}
+  The statistical distance between \(\Hyb{3}\) and \(\Hyb{2}\) is at most
+  \(\sum_{i\in[k]}\varepsilon_{\mathrm{cdc},i}(\lambda,n)\).
   \lean{DuplexSpongeFS.ZeroKnowledge.discreteTVDist_hyb2Exp_hyb3Exp_le}
   \uses{def:dsfs_zk_hybrids, def:dsfs_codec}
   \leanok
 \end{lemma}
+
+\begin{lemma}[{\cite[Claim~7.11]{CO25}}]
+  \label{lem:dsfs_zk_hyb3_hyb4}
+  The statistical distance between \(\Hyb{4}\) and \(\Hyb{3}\) is at most
+  \(z_{\mathrm{IP}}(n)\).
+  \lean{DuplexSpongeFS.ZeroKnowledge.discreteTVDist_hyb3Exp_hyb4Exp_le}
+  \uses{def:hvzk, def:dsfs_zk_hybrids}
+  \leanok
+\end{lemma}
+
+\begin{theorem}[Zero-knowledge reduction given the Hybrid 0--1 bound]
+  \label{thm:dsfs_zk_reduction}
+  Fix the protocol, alphabet, sponge size, salt length, and codec. Let
+  \(z_{\mathrm{IP}}\ge 0\) bound the honest-verifier simulator's error on all
+  valid instance--witness pairs. Suppose that, for every \(t\), \(\eta(t)\)
+  bounds the distance between \(\Hyb{0}\) and \(\Hyb{1}\) for every admissible
+  adversary making at most \(t\) public queries across both stages. For each
+  such adversary, the experiments with the reference DSFS prover and the
+  simulator of \Cref{def:dsfs_zk_simulator} have statistical distance at most
+  \[
+    z_{\mathrm{IP}} + \eta(t) + \sum_{i\in[k]}\varepsilon_{\mathrm{cdc},i}.
+  \]
+  \lean{DuplexSpongeFS.ZeroKnowledge.reference_adaptiveNARG_zeroKnowledgeWithSimulator_of_hybrid_bound}
+  \uses{def:dsfs_zk_simulator, lem:dsfs_zk_hyb1_hyb2, lem:dsfs_zk_hyb2_hyb3, lem:dsfs_zk_hyb3_hyb4}
+  \leanok
+\end{theorem}
+
+\begin{theorem}[DSFS zero knowledge]
+  \label{thm:dsfs_zero_knowledge}
+  The formal version of~\cite[Theorem~7.1]{CO25}, with the bound below. Fix a family of public-coin protocols with nondegenerate rounds (\Cref{def:dsfs_nondegenerate_rounds}), provers, codecs, alphabets, sponge dimensions and salt lengths indexed by public \((\secpar,\InstanceSizeBound)\). All prove the same relation \(\Relation\), with size function \(\InstanceSizeOf{\cdot}\) on a fixed finite nonempty instance space. At each configuration the alphabet has a concrete finite enumeration and the
+verifier-message spaces are finite and nonempty. This enumeration makes the
+DSFS simulator and salted prover executable; the uniform-sampling model used in the hybrid proof has the same output law. Fix an honest-verifier simulator family satisfying \Cref{def:hvzk}, and let \(\IPHVZKError(\secpar,\InstanceSizeBound)\ge0\) bound its instance-dependent errors on valid instances of size at most \(\InstanceSizeBound\). For a fixed IP this can be the envelope \(\IPHVZKError(\InstanceSizeBound)\) defined there. Let \(\NARGProver\) be the corresponding salted DSFS prover. Suppressing the configuration arguments, write \(q=|\Alphabet|\), and put \(H=\lceil\SaltLength/\SpongeRate\rceil+\SpongeProverMessageBlockCount+\SpongeVerifierMessageBlockCount\). Then the DSFS simulator family of \Cref{def:dsfs_zk_simulator} built from the supplied family satisfies adaptive zero knowledge for \(\NARGProver\) with the following bound for every \(\secpar,\InstanceSizeBound,\PublicOracleQueryBound\in\mathbb N\),
+  \begin{equation*}
+    \begin{aligned}
+      z_{\NARGSymbol}(\secpar,\InstanceSizeBound,\PublicOracleQueryBound)
+        \leq{}&\IPHVZKError(\secpar,\InstanceSizeBound)+\sum_i\DSFSCodecBias{i}(\secpar,\InstanceSizeBound)\\
+        &+\min\left\{1,\frac{\PublicOracleQueryBound}{q^{\SaltLength}}+\frac{(\PublicOracleQueryBound+H)^2}{q^{\SpongeCapacity}},
+          \frac{\PublicOracleQueryBound}{q^{\min\{\SaltLength,\SpongeRate\}}}+\frac{H(2\PublicOracleQueryBound+H)}{q^{\SpongeCapacity}}\right\}.
+    \end{aligned}
+  \end{equation*}
+  Here \(\PublicOracleQueryBound\) bounds the adversary's queries to \(\SpongeOracles\) together before and after receiving the NARG string. The minimum accounts for salt-prefix hits and capacity collisions in the real-to-programmed transition (\Cref{lem:dsfs_zk_first_hybrid}); \(H\) includes salt absorption and the entire honest schedule, including terminal verifier messages. The sum adds the codec's statistical-distance bias bounds over all verifier-message rounds. The same compiled family works for all public parameters and query budgets \(\PublicOracleQueryBound\). The existential form chooses an honest-verifier simulator family and uses the same executable construction. Both forms require concrete alphabet enumerations. The assertion compares the final adversary-output distributions in the real and simulated experiments; neither experiment runs a separate final verifier check. No running-time guarantee is asserted.
+  The byte-facing form serializes the output of that same simulator and retains its oracle
+  programming instructions, with the same error bound.
+  \lean{DuplexSpongeFS.duplex_sponge_fiat_shamir_zero_knowledge_withSimulator,
+    DuplexSpongeFS.duplex_sponge_fiat_shamir_zero_knowledge,
+    InteractiveProver.duplexSpongeFiatShamirPayload_zero_knowledge_withSimulator,
+    InteractiveProver.duplexSpongeFiatShamir_zero_knowledge_withSimulator,
+    DuplexSpongeFS.ZeroKnowledge.HasPublicQueryBound}
+  \uses{def:dsfs_nondegenerate_rounds, constr:dsfs_transformation, def:adaptive_zk, def:hvzk, def:dsfs_zk_honest_budget, def:dsfs_zk_simulator}
+  \leanok
+\end{theorem}
 \begin{proof}
-  Replace decoded verifier messages by independent uniform verifier messages. Their joint distance is at most the sum of the round errors. The common uniform preimage sampling, honest prover, DSFS compilation, installation of the Squeeze programming list, and resumed adversary computation cannot increase that distance.
+\uses{lem:dsfs_zk_first_hybrid, lem:dsfs_zk_hyb1_hyb2, lem:dsfs_zk_hyb2_hyb3, lem:dsfs_zk_hyb3_hyb4}
+  Fix \((\secpar,\InstanceSizeBound)\) and apply the hybrid lemmas to the restricted relation \(\Relation_{\InstanceSizeBound}:=\{(\Instance,\WitnessValue)\in\Relation:\InstanceSizeOf{\Instance}\le\InstanceSizeBound\}\). Let \(\adv\) be an adversary that always chooses a pair in this relation, with query budget \(\PublicOracleQueryBound\). The aggregate public-query bound \(\PublicOracleQueryBound\) bounds the permutation queries before receiving the NARG string, so \Cref{lem:dsfs_zk_first_hybrid} applies with \(\SpongePermutationQueryBound+\SpongeInversePermutationQueryBound\leq \PublicOracleQueryBound\); each expression in its minimum is nondecreasing in the query budget. Omitting steps after the prover's last message preserves the real experiment's distribution, so it has the same output distribution as \(\Hyb{0}\). The triangle inequality gives
+  \begin{equation*}
+    \begin{aligned}
+      \StatisticalDistance{\Distribution_{\mathrm{real}}}{\Distribution_{\mathrm{sim}}}
+        &\leq\StatisticalDistance{\Hyb{0}}{\Hyb{1}}
+            +\StatisticalDistance{\Hyb{1}}{\Distribution_{\mathrm{sim}}}\\
+        &\leq\StatisticalDistance{\Hyb{0}}{\Hyb{1}}
+          +\IPHVZKError(\secpar,\InstanceSizeBound)+\sum_i\DSFSCodecBias{i}.
+    \end{aligned}
+  \end{equation*}
+  The first transition uses \Cref{lem:dsfs_zk_first_hybrid}. The remaining distance is bounded by \Cref{lem:dsfs_zk_hyb1_hyb2}, \Cref{lem:dsfs_zk_hyb2_hyb3} and~\Cref{lem:dsfs_zk_hyb3_hyb4}, since Hybrid~4 is the simulated experiment. Substituting the explicit first-transition estimate gives the stated bound.
+  \lean{DuplexSpongeFS.ZeroKnowledge.discreteTVDist_hyb1Exp_adaptiveNARGZKSimExp_le_sum}
   \leanok
 \end{proof}
 
-\begin{lemma}[\(\Hyb{3}\approx\Hyb{4}\) {\cite[Claim~7.11]{CO25}}]
-  \label{lem:dsfs_zk_hyb3_hyb4}
-  Let \(\IPProver\) be a prover for a public-coin protocol, using private uniform coins, and let \(\IPHVZKSimulator\) be a statement-only IP-view simulator. In \Cref{def:dsfs_zk_hybrids}, Hybrid~3 samples independent uniform verifier messages and runs the honest prover against them; Hybrid~4 samples both message tuples jointly from \(\IPHVZKSimulator(\Instance)\). Write \(\IPProverMessages,\IPVerifierMessages\) for the prover- and verifier-message tuples, \(\IPVerifierPositions\) for the verifier-message positions, and \(\CodecDecoder_i\) for the codec decoder at position \(i\). The changes occur at three separate locations in~\cite[Figure~5]{CO25}.
-
-  \emph{Line~6, before the round loop (IP simulation):}
+\begin{theorem}[DSFS zero knowledge with first-message entropy]
+  \label{thm:dsfs_zk_first_message_entropy}
+  Fix a family as in \Cref{thm:dsfs_zero_knowledge}, with honest-verifier error at most \(\IPHVZKError(\secpar,\InstanceSizeBound)\) on valid instances of size at most \(\InstanceSizeBound\). At each \((\secpar,\InstanceSizeBound)\), suppose the protocol starts with a prover message. For every \((\Instance,\WitnessValue)\in\Relation\) and every possible first message, suppose the probability that the honest prover sends that message is at most \(\IPFirstProverMessageProbabilityBound(\secpar,\InstanceSizeBound)\). Write \(\IPFirstProverMessageProbabilityBound\) and \(\SaltLength\) for the first-message bound and the salt length at this configuration. The transformed argument has adaptive zero knowledge with the simulator compiled from the supplied honest-verifier simulator family and, for every \(\secpar,\InstanceSizeBound,\PublicOracleQueryBound\in\mathbb N\),
   \begin{equation*}
-  \begin{aligned}
-    \Hyb{3}:\quad &\text{skip};\\
-    \Hyb{4}:\quad &(\Instance',\IPVerifierMessages,\IPProverMessages)\leftarrow\IPHVZKSimulator(\Instance).
-  \end{aligned}
+    z_{\NARGSymbol}(\secpar,\InstanceSizeBound,\PublicOracleQueryBound)\leq\IPHVZKError(\secpar,\InstanceSizeBound)+F_{\mathrm{entropy}}(\PublicOracleQueryBound,\SaltLength,\IPFirstProverMessageProbabilityBound)
+      +\sum_i\DSFSCodecBias{i}(\secpar,\InstanceSizeBound),
   \end{equation*}
-  \emph{Line~8, inside the round loop (prover message):} Hybrid~3 runs \(\IPProver\) to produce the next \(\IPProverMessage_i\), using \((\Instance,\WitnessValue)\) initially and its saved private state and previously received verifier message thereafter. Hybrid~4 skips this prover call and uses \(\IPProverMessage_i\) from line~6.
-
-  \emph{Line~11, after absorbing the encoded prover message (verifier-message sampling):}
+  where
   \begin{equation*}
-  \begin{aligned}
-    \Hyb{3}:\quad &\IPVerifierMessage_i\leftarrow\Uniform(\IPVerifierMessageSpace{i});\quad
-      \EncodedIPVerifierMessage_i\leftarrow\Uniform(\CodecDecoder_i^{-1}(\IPVerifierMessage_i));\\
-    \Hyb{4}:\quad &\EncodedIPVerifierMessage_i\leftarrow\Uniform(\CodecDecoder_i^{-1}(\IPVerifierMessage_i))
-      \quad\text{using }\IPVerifierMessage_i\text{ from line~6}.
-  \end{aligned}
+    F_{\mathrm{entropy}}(\PublicOracleQueryBound,\SaltLength,\IPFirstProverMessageProbabilityBound)=
+    \begin{cases}
+      \displaystyle\min\!\left\{1,\;\PublicOracleQueryBound\IPFirstProverMessageProbabilityBound+
+        \frac{(\PublicOracleQueryBound+\SpongeProverMessageBlockCount+\SpongeVerifierMessageBlockCount)^2}{q^{\SpongeCapacity}}\right\}, & \SaltLength=0,\\[6pt]
+      \displaystyle\min\!\left\{1,\;\frac{\PublicOracleQueryBound}{q^{\SaltLength}}
+        +\frac{(\PublicOracleQueryBound+H)^2}{q^{\SpongeCapacity}}\right\}, & \SaltLength>0.
+    \end{cases}
   \end{equation*}
-  Here \(\IPVerifierMessageSpace{i}\) is the verifier-message space and \(\CodecDecoder_i^{-1}(\IPVerifierMessage_i)\) is the set of encodings that decode to \(\IPVerifierMessage_i\). Hybrid~4 uses the simulator's verifier messages without an additional independent draw. These paper locations correspond respectively to steps~6, 10 and~13 of the numbered experiment in \Cref{def:dsfs_zk_hybrids}; the intervening sponge operations remain in the loop. The Lean implementation batches the verifier-message sampling before prover execution and sponge compilation, with the same output distribution as this interleaved presentation. Both use the original input \(\Instance\) to compile the messages into a DSFS NARG string and oracle programming list. Their oracle programming strategy for Squeeze steps is the same: \(\DSFSProgramBlocks\) constructs the permutation pairs, and \(\DSFSInstallPermutationUpdates\) applies their concatenation before resuming the adversary. Suppose that, for every \((\Instance,\WitnessValue)\in\Relation\),
-  \begin{equation*}
-    \Delta\bigl(\IPHonestVerifierView(\IPProver,\Instance,\WitnessValue),
-      \IPHVZKSimulator(\Instance)\bigr)
-      \le \IPHVZKError,
-  \end{equation*}
-  where \(\IPHVZKError\ge0\). Then, for every adversary \(\adv\) that always chooses \((\Instance,\WitnessValue)\in\Relation\),
-  \begin{equation*}
-    \StatisticalDistance{\Hyb{3}(\adv)}{\Hyb{4}(\adv)}
-      \leq \IPHVZKError.
-  \end{equation*}
-  This transition requires no query bound before or after the adversary receives the NARG string.
-  \lean{DuplexSpongeFS.ZeroKnowledge.discreteTVDist_hyb3Exp_hyb4Exp_le}
-  \uses{def:hvzk, def:adaptive_zk, def:dsfs_zk_hybrids}
+  Here \(q=|\Alphabet|\), \(\SpongeRate,\SpongeCapacity\) are the sponge rate and capacity, and \(H=\lceil\SaltLength/\SpongeRate\rceil+\SpongeProverMessageBlockCount+\SpongeVerifierMessageBlockCount\), where \(\SpongeProverMessageBlockCount,\SpongeVerifierMessageBlockCount\) sum the rounded rate-block lengths of the prover and verifier messages. The budget \(\PublicOracleQueryBound\) counts adversarial queries to \(\SpongeOracles\) together before and after receiving the NARG string, excluding private randomness. The sum adds the codec's statistical-distance bias bounds over verifier-message rounds. The conclusion uses the same optimized DSFS prover and salt-bearing NARG-string type for every \(\SaltLength\). When \(\SaltLength=0\), the first message supplies the entropy used in the bound. For \(\SaltLength>0\), the displayed estimate uses only the salt entropy; it does not combine the salt and first-message entropy. The ordinary theorem in that case needs neither the prover-first nor the first-message probability assumption.
+  \lean{DuplexSpongeFS.duplex_sponge_fiat_shamir_zero_knowledge_of_first_prover_message_entropy_withSimulator,
+    DuplexSpongeFS.duplex_sponge_fiat_shamir_zero_knowledge_of_first_prover_message_entropy,
+    DuplexSpongeFS.firstProverMessageEntropyError,
+    Prover.FirstMessageProbabilityBound}
+  \uses{constr:dsfs_transformation, def:dsfs_nondegenerate_rounds, def:hvzk,
+    def:adaptive_zk, def:dsfs_codec, def:dsfs_zk_honest_budget,
+    def:dsfs_zk_simulator}
   \leanok
-\end{lemma}
-\begin{proof}
-  Let the sampled public oracles and the initial output \((\Instance,\WitnessValue,\mathsf{aux})\) be given. In Hybrid~3, conditional on the uniform verifier messages \(\IPVerifierMessages\), the prover's private coins and the sampled encodings \(\EncodedIPVerifierMessages\) are independent. We can therefore first sample \((\Instance,\IPVerifierMessages,\IPProverMessages)\leftarrow \IPHonestVerifierView(\IPProver,\Instance,\WitnessValue)\) and then the uniform preimages \(\EncodedIPVerifierMessages\leftarrow\CodecDecoder^{-1}_{\mathsf{unif}}(\IPVerifierMessages)\). This reordering preserves the joint distribution, including the encodings used to construct the programming list.
+\end{theorem}
 
-  Hybrid~4 substitutes \(\IPHVZKSimulator(\Instance)\) for that view. Both experiments then apply the same probabilistic procedure: discard the view's statement component, use the original \(\Instance\) to compile the messages, apply the programming list, and resume \(\adv\) on \((\mathsf{aux},\NARGString)\). Statistical distance cannot increase under this common procedure. The pointwise view bound applies because \((\Instance,\WitnessValue)\in\Relation\), and averaging over the common initial execution gives the stated bound. No verifier check or acceptance conditioning is introduced.
-  \lean{DuplexSpongeFS.ZeroKnowledge.evalDist_hyb3PlannedView_eq_honestVerifierView_bind_planVerifierView,
-    DuplexSpongeFS.ZeroKnowledge.evalDist_hyb3Exp_eq_hyb3NormalizedPlanExp,
-    DuplexSpongeFS.ZeroKnowledge.evalDist_hyb4PlanExp_eq_hyb4Exp}
+\begin{proof}
+  \uses{lem:dsfs_zk_first_hybrid, lem:dsfs_zk_hyb1_hyb2, lem:dsfs_zk_hyb2_hyb3, lem:dsfs_zk_hyb3_hyb4}
+  For \(\SaltLength=0\), bound the first real-to-programmed transition using the bound \(\IPFirstProverMessageProbabilityBound\) on the probability of each first message and the full honest execution's permutation-call budget. The zero-salt estimate is \(F_{\mathrm{entropy}}(\PublicOracleQueryBound,0,\IPFirstProverMessageProbabilityBound)\). Apply the same simulation reduction and codec comparison as in the DSFS zero-knowledge proof. For \(\SaltLength>0\), use the hybrid bound with salt term \(\PublicOracleQueryBound/q^{\SaltLength}\) for that same construction; it is the positive-salt branch displayed above.
   \leanok
 \end{proof}
