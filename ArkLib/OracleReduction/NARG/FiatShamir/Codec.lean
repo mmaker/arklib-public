@@ -31,6 +31,31 @@ class HasProverMessageSize {n : ℕ} (pSpec : ProtocolSpec n) where
 
 export HasProverMessageSize (proverMessageSize)
 
+/-- Prover-message positions strictly before schedule boundary `k`. -/
+abbrev ProverMessageIdxBefore {n : ℕ} (k : Fin (n + 1))
+    (pSpec : ProtocolSpec n) : Type :=
+  {j : pSpec.MessageIdx // j.1.1 < k.1}
+
+/-- Encoded prover messages before a schedule boundary. -/
+abbrev EncodedProverMessagesBefore {n : ℕ} (pSpec : ProtocolSpec n) (U : Type)
+    [HasProverMessageSize pSpec] (k : Fin (n + 1)) : Type :=
+  (j : ProverMessageIdxBefore k pSpec) → Vector U (proverMessageSize j.val)
+
+namespace EncodedProverMessagesBefore
+
+/-- Enumerate a structured encoded prefix in increasing schedule order. -/
+def toList {n : ℕ} {pSpec : ProtocolSpec n} {U : Type}
+    [HasProverMessageSize pSpec] {k : Fin (n + 1)}
+    (f : pSpec.EncodedProverMessagesBefore U k) :
+    List (Sigma fun msgIdx : pSpec.MessageIdx => Vector U (proverMessageSize msgIdx)) :=
+  (List.finRange n).filterMap fun i =>
+    if hDir : pSpec.dir i = .P_to_V then
+      let j : pSpec.MessageIdx := ⟨i, hDir⟩
+      if h : j.1.1 < k.1 then some ⟨j, f ⟨j, h⟩⟩ else none
+    else none
+
+end EncodedProverMessagesBefore
+
 /-- **[CO25, Definition 4.1]** Type class for protocol specifications to specify the size of each
   verifier message as a natural number (to be interpreted as a vector of units `U` of the given size
   for some sponge unit `U`).
@@ -93,5 +118,24 @@ def mk' {n : ℕ} (pSpec : ProtocolSpec n) (U : Type)
   decode_surjective := decVMsgSurj
 
 end Codec
+
+/-- Reversible encoding from sponge salts to the salted FS oracle's key type. -/
+class SaltCodec (U : Type) (δ : Nat) (Salt : Type) where
+  encode : Vector U δ → Salt
+  decode : Salt → Vector U δ
+  decode_encode : ∀ τ, decode (encode τ) = τ
+
+namespace SaltCodec
+
+variable {U : Type} {δ : Nat} {Salt : Type}
+
+theorem encode_injective [SaltCodec U δ Salt] :
+    Function.Injective (encode (U := U) (δ := δ) (Salt := Salt)) := by
+  intro a b h
+  have := congrArg (decode (U := U) (δ := δ) (Salt := Salt)) h
+  rw [decode_encode, decode_encode] at this
+  exact this
+
+end SaltCodec
 
 end ProtocolSpec

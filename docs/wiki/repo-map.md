@@ -297,7 +297,11 @@ home_page/            site assets and assembled website root
   The reduction prover's terminal output is `(true, ())`.
   `Canonical/Security/Soundness.lean` exposes soundness and knowledge-soundness statements;
   their proofs live in `Canonical/Security/Proofs/Soundness.lean`.
-  DSFS soundness, knowledge soundness, and zero knowledge are downstream work.
+  DSFS Section 5 trace translation and prover conversion live in
+  `DuplexSponge/Security/Proofs/{Backtrack,Lookahead,ProverTransform,TraceTransform}.lean`
+  and their submodules. Local oracle computation helpers live in
+  `DuplexSponge/Security/Proofs/Support/OracleComp/`.
+  Soundness and knowledge soundness remain downstream work.
   Prefer inferred lifts in DSFS `do` blocks. `open scoped DuplexSpongeFS` pins honest
   permutation queries to the forward slot; unrestricted inference can select the identically
   typed inverse slot. Keep explicit lifts when stating routing equations or crossing ambiguous

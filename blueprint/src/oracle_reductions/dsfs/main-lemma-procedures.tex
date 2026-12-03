@@ -1,0 +1,434 @@
+\subsubsection{Trace and Translation Procedures}
+\label{sec:dsfs_main_lemma_traces}
+
+Throughout, \(\Alphabet\) is the sponge alphabet, a permutation state is written \(\SpongePermutationState = (\SpongeRateSegment, \SpongeCapacitySegment) \in \Alphabet^{\SpongeRate} \times \Alphabet^{\SpongeCapacity}\), instances live in a set \(\InstanceSpace\), and salts in \(\Alphabet^{\SaltLength}\). There are \(\IPProverMessageCount\) prover messages and \(\IPVerifierMessageCount\) verifier messages, numbered separately in protocol order; \(m_i\) is the number of prover messages preceding verifier message \(i\). The encoded lengths are \(\IPProverMessageEncodedLength(j)\) for \(j\in[\IPProverMessageCount]\) and \(\IPVerifierMessageEncodedLength(i)\) for \(i\in[\IPVerifierMessageCount]\), measured in alphabet symbols, and \(\SpongeVerifierMessageBlockCount(i) \defeq \lceil \IPVerifierMessageEncodedLength(i) / \SpongeRate \rceil\) is the number of rate blocks squeezed in round \(i\) (\(\IPVerifierMessageEncodedLength(i) > 0\) by the nondegenerate-rounds assumption). For a string \(x\) we write \(x[a{:}b]\) for the slice of positions \(a, \dots, b-1\).
+
+\paragraph{Query-answer traces}
+
+\begin{definition}[\((\SpongeOracles)\)-trace]
+\label{def:dsfs_query_answer_trace}
+\lean{DuplexSpongeFS.DSTraceStorage.DuplexSpongeTrace, OracleSpec.duplexSpongeTraceEntry}
+\leanok
+\uses{def:dsfs_duplex_state, def:oracle_run, def:dsfs_oracle_distribution}
+Let \(\InstanceSpace\) be the instance space and \(\Alphabet\) the sponge alphabet. A \emph{\((\SpongeOracles)\)-trace} \(\QueryLog\) is a finite list of tuples, each of one of the following three shapes:
+\begin{itemize}
+\item \((\mathsf{h}, \Instance, \SpongeCapacitySegment)\): a query \(\Instance \in \InstanceSpace\) to \(\SpongeHash\) with answer \(\SpongeCapacitySegment \in \Alphabet^{\SpongeCapacity}\);
+\item \((\mathsf{p}, \SpongePermutationState^{\mathrm{in}}, \SpongePermutationState^{\mathrm{out}})\): a query \(\SpongePermutationState^{\mathrm{in}} \in \Alphabet^{\SpongePermutationWidth}\) to \(\SpongePermutation\) with answer \(\SpongePermutationState^{\mathrm{out}} \in \Alphabet^{\SpongePermutationWidth}\);
+\item \((\mathsf{p}^{-1}, \SpongePermutationState^{\mathrm{out}}, \SpongePermutationState^{\mathrm{in}})\): a query \(\SpongePermutationState^{\mathrm{out}} \in \Alphabet^{\SpongePermutationWidth}\) to \(\SpongeInversePermutation\) with answer \(\SpongePermutationState^{\mathrm{in}} \in \Alphabet^{\SpongePermutationWidth}\).
+\end{itemize}
+We use \(\cdot\) as a placeholder for any component of these tuples. For an index \(j\), the prefix traces \(\QueryLog_{\SpongeHash}^{<j}\), \(\QueryLog_{\SpongePermutation}^{<j}\), and \(\QueryLog_{\SpongeInversePermutation}^{<j}\) are obtained by taking the first \(j-1\) entries of \(\QueryLog\), then filtering for the form \((\mathsf{h},\cdot,\cdot)\), \((\mathsf{p},\cdot,\cdot)\), and \((\mathsf{p}^{-1},\cdot,\cdot)\), respectively. A trace records query-answer pairs without requiring functional consistency or inverse consistency.
+\end{definition}
+
+\begin{definition}[Query-answer index \(\QueryLog_{\nabla}\)]
+\label{def:dsfs_trace_tables}
+\lean{DuplexSpongeFS.DSTraceStorage.TraceNabla, DuplexSpongeFS.DSTraceStorage.TraceNabla.IsSubsetOfQueryLog, DuplexSpongeFS.DSTraceStorage.TraceNabla.MirrorsQueryLog, DuplexSpongeFS.DSTraceStorage.TraceNabla.ofQueryLog, DuplexSpongeFS.DSTraceStorage.TraceNabla.ofQueryLogForwardOnly, DuplexSpongeFS.DSTraceStorage.TraceTableOps.insert, DuplexSpongeFS.DSTraceStorage.ListBacked.ListTraceTable, DuplexSpongeFS.DSTraceStorage.ListBacked.DefaultTraceDelta, DuplexSpongeFS.DSTraceStorage.PermutationForwardFirst, DuplexSpongeFS.DSTraceStorage.buildForwardPermutationIndex}
+\leanok
+\uses{def:dsfs_query_answer_trace}
+A \emph{query-answer lookup table} \(T\) is a data structure storing finitely many pairs \((u,v)\in\mathcal Q\times\mathcal A\), where \(\mathcal Q\) is the query space and \(\mathcal A\) is the answer space. It supports insertion and lookup in either direction:
+\begin{itemize}
+\item \(T.\mathsf{add}(u,v)\): add one occurrence of the query-answer pair \((u,v)\). Its variant \(T.\mathsf{insert}(u,v)\) adds the pair only if that exact pair is not already stored.
+\item \(T.\mathsf{inlu}(u)\): return the unique answer stored for query \(u\).
+\item \(T.\mathsf{outlu}(v)\): return the unique query stored with answer \(v\).
+\end{itemize}
+Either lookup returns \(\bot\) if there are no matches or several distinct matches; repeated copies of the same pair do not affect the result. We write \(|T|\) for the number of stored entries.
+
+For an \((\SpongeOracles)\)-trace \(\QueryLog\), a \emph{query-answer index} \(\QueryLog_{\nabla}\) consists of two lookup tables storing selected pairs from \(\QueryLog\):
+\begin{itemize}
+\item \(\QueryLog_{\nabla}.\mathsf h\) stores pairs \((\Instance,\SpongeCapacitySegment)\in\InstanceSpace\times\Alphabet^{\SpongeCapacity}\) from hash queries.
+\item \(\QueryLog_{\nabla}.\mathsf p\) stores pairs \((\SpongePermutationState^{\mathrm{in}},\SpongePermutationState^{\mathrm{out}})\in\Alphabet^{\SpongePermutationWidth}\times\Alphabet^{\SpongePermutationWidth}\) from forward or inverse permutation queries. An inverse-query record \((\mathsf p^{-1},\SpongePermutationState^{\mathrm{out}},\SpongePermutationState^{\mathrm{in}})\) is stored as \((\SpongePermutationState^{\mathrm{in}},\SpongePermutationState^{\mathrm{out}})\).
+\end{itemize}
+
+\textbf{Variants}
+
+We build the forward-only index and obtain the forward-first restriction as follows:
+\begin{itemize}
+\item \emph{Forward-only} (\(\QueryLog_{\nabla}^{\to}\)): start with empty tables, read \(\QueryLog\), and use \(\mathsf{insert()}\) to store each distinct hash or forward-query pair once; skip inverse-query entries.
+\item \emph{Forward-first} (\(\QueryLog_{\nabla}^{\mathrm{ff}}\)): derive this restriction from the supplied index, reusing its \(\mathsf{.h}\) table and filtering its \(\mathsf{.p}\) table. For each stored permutation pair \((u,v)\), find its first occurrence in the original \(\QueryLog\), counting both \((\mathsf p,u,v)\) and \((\mathsf p^{-1},v,u)\). \textbf{Keep the pair only if that first occurrence is \((\mathsf p,u,v)\).}
+\end{itemize}
+\(\DSFSQueryWrapper\) (\Cref{def:dsfs_d2squery}) maintains one full index \(\QueryLog_{\nabla}\), updating its \(\mathsf{.h}\) and \(\mathsf{.p}\) tables as queries are answered.
+
+\(\DSFSStandardTrace\) (\Cref{def:dsfs_stdtrace}), inside \(\DSFSTraceTransform\) (\Cref{def:dsfs_d2strace}), builds one forward-only index \(\QueryLog_{\nabla}^{\to}\) once from its entire input trace \(\QueryLog\). \(\DSFSLookahead\) (\Cref{def:dsfs_lookahead}) reads \(\QueryLog_{\nabla}^{\to}.\mathsf p\) directly.
+
+Both procedures call \(\DSFSBacktrack_{\mathrm{fwd}}\) (\Cref{def:dsfs_backtrack}), which derives the forward-first restriction temporarily at the time of that call.
+\end{definition}
+
+\paragraph{Backtracking procedure}
+
+Between permutation calls, absorption overwrites only rate symbols and leaves the capacity unchanged. Backtracking therefore follows matching capacities to reconstruct a candidate chain; replaying the absorb/squeeze schedule then checks whether its rate symbols encode a valid prefix.
+
+\begin{definition}[Backtracking sequences]
+\label{def:dsfs_backtrack_sequence}
+\lean{DuplexSpongeFS.Backtrack.BacktrackSequence, DuplexSpongeFS.Backtrack.BacktrackSequenceFamily, DuplexSpongeFS.Backtrack.S_BT}
+\leanok
+\uses{def:dsfs_query_answer_trace, def:dsfs_duplex_state}
+Let \(\QueryLog\) be a trace and \(\SpongePermutationState \in \Alphabet^{\SpongePermutationWidth}\) be a permutation state. A family \(\DSFSBacktrackChainFamily(\QueryLog, \SpongePermutationState) = \{S^{(k)}\}_k\) is a supplied finite set of sequences
+\begin{equation*}
+S^{(k)} \defeq
+\big(\Instance^{(k)};\;
+\SpongePermutationState^{\mathrm{in},(k)}_0, \SpongePermutationState^{\mathrm{out},(k)}_0,\;
+\SpongePermutationState^{\mathrm{in},(k)}_1, \SpongePermutationState^{\mathrm{out},(k)}_1,\;
+\dots,\;
+\SpongePermutationState^{\mathrm{in},(k)}_{m_k-1}, \SpongePermutationState^{\mathrm{out},(k)}_{m_k-1},\;
+\SpongePermutationState^{\mathrm{in},(k)}_{m_k}
+\big)
+\end{equation*}
+such that
+\begin{enumerate}
+\item (\emph{target}) \(\SpongePermutationState^{\mathrm{in},(k)}_{m_k} = \SpongePermutationState\);
+\item (\emph{hash anchor})
+  \((\mathsf{h}, \Instance^{(k)}, \SpongePermutationState^{\mathrm{in},(k)}_{0,\mathrm C}) \in \QueryLog\);
+\item (\emph{agreement with \(\SpongePermutation\)}) for all \(\iota < m_k\),
+  \((\mathsf{p}, \SpongePermutationState^{\mathrm{in},(k)}_\iota, \SpongePermutationState^{\mathrm{out},(k)}_\iota) \in \QueryLog\) or
+  \((\mathsf{p}^{-1}, \SpongePermutationState^{\mathrm{out},(k)}_\iota, \SpongePermutationState^{\mathrm{in},(k)}_\iota) \in \QueryLog\);
+\item (\emph{capacity sharing}) for all \(\iota < m_k\),
+  \(\SpongePermutationState^{\mathrm{out},(k)}_{\iota,\mathrm C} = \SpongePermutationState^{\mathrm{in},(k)}_{\iota+1,\mathrm C}\);
+\item (\emph{no loops}) for all \(\iota < m_k\),
+  \(\SpongePermutationState^{\mathrm{in},(k)}_{\iota,\mathrm C} \neq \SpongePermutationState^{\mathrm{out},(k)}_{\iota,\mathrm C}\);
+\item (\emph{maximality}) within the supplied family, for distinct members with the same instance,
+  neither flattened state list is a subsequence of the other: neither can be
+  obtained from the other by deleting entries while preserving order.
+\end{enumerate}
+The family invariant compares its own members only; it neither asserts global maximality nor enumerates all valid chains. In particular, an empty family is allowed.
+\end{definition}
+
+\begin{definition}[Backtracking index lists]
+\label{def:dsfs_backtrack_index_list}
+\lean{DuplexSpongeFS.Backtrack.BacktrackSequence.Index, DuplexSpongeFS.Backtrack.BacktrackIndexList, DuplexSpongeFS.Backtrack.J_BT}
+\leanok
+\uses{def:dsfs_backtrack_sequence}
+Let \(\DSFSBacktrackChainFamily(\QueryLog,\SpongePermutationState)=\{S^{(k)}\}_k\) be a backtracking family as in \Cref{def:dsfs_backtrack_sequence}, and let \(m_k\) count the permutation pairs in \(S^{(k)}\). Its associated family of index lists is \(\mathcal J_{\mathrm{BT}}(\QueryLog,\SpongePermutationState)=\{J^{(k)}\}_k\), where
+\begin{equation*}
+J^{(k)} \defeq (j^{(k)}_{\SpongeHash}; j^{(k)}_0, \dots, j^{(k)}_{m_k-1}, j^{(k)}_{m_k})
+\end{equation*}
+and, for each \(k\),
+\begin{itemize}
+\item \(j^{(k)}_{\SpongeHash}\) is the index in \(\QueryLog\) of the first occurrence of \((\mathsf{h}, \Instance^{(k)}, \SpongePermutationState^{\mathrm{in},(k)}_{0,\mathrm C})\);
+\item for \(\iota < m_k\), \(j^{(k)}_\iota\) is the index in \(\QueryLog\) of the first occurrence of
+  \begin{equation*}
+  \begin{gathered}
+  (\mathsf{p}, \SpongePermutationState^{\mathrm{in},(k)}_\iota, \SpongePermutationState^{\mathrm{out},(k)}_\iota)\\
+  \text{or of}\quad
+  (\mathsf{p}^{-1}, \SpongePermutationState^{\mathrm{out},(k)}_\iota, \SpongePermutationState^{\mathrm{in},(k)}_\iota);
+  \end{gathered}
+  \end{equation*}
+\item \(j^{(k)}_{m_k} \defeq |\QueryLog| + 1\), a convenience value standing for the upcoming query with input \(\SpongePermutationState\).
+\end{itemize}
+\end{definition}
+
+\begin{definition}[BackTrack]
+\label{def:dsfs_backtrack}
+\lean{DuplexSpongeFS.Backtrack.BacktrackOutput, DuplexSpongeFS.Backtrack.linearScanBackwards, DuplexSpongeFS.Backtrack.walkPos, DuplexSpongeFS.Backtrack.linearBackTrack, DuplexSpongeFS.Backtrack.backTrack, DuplexSpongeFS.Backtrack.backTrackFwd, DuplexSpongeFS.Backtrack.backTrackFwd_eq_backTrack_of_forwardOnly}
+\leanok
+\uses{def:dsfs_query_answer_trace, def:dsfs_trace_tables, def:dsfs_backtrack_sequence, def:dsfs_backtrack_index_list, def:dsfs_duplex_state, constr:dsfs_duplex_sponge, constr:dsfs_transformation}
+The backtracking procedure \(\DSFSBacktrack\) receives as input an \((\SpongeOracles)\)-trace \(\QueryLog\), a query-answer index \(\QueryLog_{\nabla}\) whose stored pairs occur in \(\QueryLog\), and a permutation state \(\SpongePermutationState\in\Alphabet^{\SpongePermutationWidth}\). It returns a special symbol \(\mathsf{err}\) or \(\mathsf{none}\), or a tuple \((i,\Instance,\SaltString,(\EncodedIPProverMessage_j)_{j\le m_i})\) consisting of a verifier-message index, an instance \(\Instance\in\InstanceSpace\), a salt \(\SaltString\in\Alphabet^{\SaltLength}\), and the preceding encoded prover messages \(\EncodedIPProverMessage_j\in\Alphabet^{\IPProverMessageEncodedLength(j)}\). Here \(i\in[\IPVerifierMessageCount]\) numbers the verifier messages in protocol order, and \(m_i\) counts the prover messages before verifier message \(i\).
+
+The procedure tries to recover the absorbed salt and messages by following one chain backwards from \(\SpongePermutationState\), matching output capacities, then finding a hash answer and parsing the chain. Conflicts or cycles give \(\mathsf{err}\); an unsuccessful scan or parse gives \(\mathsf{none}\). These are returned values, not procedure aborts. It works as follows, with repeated identical table pairs counted only once in each candidate set.
+
+\medskip\noindent\textbf{Backward scan.}
+The scan keeps its current endpoint \(\SpongePermutationState^{\mathrm{cur}}\), predecessor pairs \(Q\) in forward order, and visited capacities \(C\).
+\begin{equation*}
+\begin{gathered}
+\DSFSBacktrack(\QueryLog,\QueryLog_{\nabla},\SpongePermutationState)\\[2pt]
+\left[\begin{array}{rl}
+1.& \SpongePermutationState^{\mathrm{cur}}:=\SpongePermutationState;\quad Q:=[];\quad C:=\{\SpongeCapacitySegment\}.\\
+2.& \text{for }a=1,\ldots,|\QueryLog|+1:\\
+3.& \quad E:=\{(\SpongePermutationState^{\mathrm{in}},\SpongePermutationState^{\mathrm{out}})\in \QueryLog_{\nabla}.\mathsf p:\SpongePermutationState^{\mathrm{out}}_{\mathrm C}=\SpongePermutationState^{\mathrm{cur}}_{\mathrm C}\}.\\
+4.& \quad\text{if }|E|>1,\ \text{return }\mathsf{err}.\\
+5.& \quad\text{if }E=\varnothing:\\
+6.& \qquad X:=\{\Instance:(\Instance,\SpongePermutationState^{\mathrm{cur}}_{\mathrm C})\in \QueryLog_{\nabla}.\mathsf h\}.\\
+7.& \qquad\text{if }X=\varnothing,\ \text{return }\mathsf{none}.\\
+8.& \qquad\text{if }|X|>1,\ \text{return }\mathsf{err}.\\
+9.& \qquad\text{let }X=\{\Instance\};\quad\text{return }\mathsf{ParseChain}(\Instance;Q;\SpongePermutationState).\\
+10.& \quad\text{let }E=\{(\SpongePermutationState^{\mathrm{in}},\SpongePermutationState^{\mathrm{out}})\}.\\
+11.& \quad\text{if }\SpongePermutationState^{\mathrm{in}}_{\mathrm C}=\SpongePermutationState^{\mathrm{out}}_{\mathrm C}\text{ or }\SpongePermutationState^{\mathrm{in}}_{\mathrm C}\in C,\ \text{return }\mathsf{err}.\\
+12.& \quad\text{prepend }(\SpongePermutationState^{\mathrm{in}},\SpongePermutationState^{\mathrm{out}})\text{ to }Q.\\
+13.& \quad C:=C\cup\{\SpongePermutationState^{\mathrm{in}}_{\mathrm C}\};\quad \SpongePermutationState^{\mathrm{cur}}:=\SpongePermutationState^{\mathrm{in}}.\\
+14.& \text{return }\mathsf{none}.
+\end{array}\right]
+\end{gathered}
+\end{equation*}
+Both \(\DSFSQueryWrapper\) and \(\DSFSStandardTrace\) call the following version, which derives the temporary forward-first restriction of \Cref{def:dsfs_trace_tables} without changing the supplied index:
+\begin{equation*}
+\DSFSBacktrack_{\mathrm{fwd}}(\QueryLog,\QueryLog_{\nabla},\SpongePermutationState)
+\defeq \DSFSBacktrack(\QueryLog,\QueryLog_{\nabla}^{\mathrm{ff}},\SpongePermutationState).
+\end{equation*}
+Neither variant enumerates \(\DSFSBacktrackChainFamily\); this differs from the paper's family-based search. Exhausting the scan limit also returns \(\mathsf{none}\), so that result does not assert that no valid chain exists.
+
+\medskip\noindent\emph{Parsing details: salt and prover messages.}
+The subroutine \(\mathsf{ParseChain}\) reads the salt and encoded prover messages from the chain's input-rate segments. It checks the untouched rate suffixes and the internal squeeze steps, and returns a tuple only when the chain ends at the start of a verifier-message squeeze. Failed checks or failure to reach such a boundary return \(\mathsf{none}\). The following gives the exact slice positions and checks, with the pairs of \(Q\) in order:
+\begin{equation*}
+S=(\Instance;\SpongePermutationState^{\mathrm{in}}_0,\SpongePermutationState^{\mathrm{out}}_0,\ldots,\SpongePermutationState^{\mathrm{in}}_{m-1},\SpongePermutationState^{\mathrm{out}}_{m-1},\SpongePermutationState^{\mathrm{in}}_m=\SpongePermutationState).
+\end{equation*}
+Its offsets come from replaying the sponge's cursors, not from separately rounding each absorbed string to a whole block. For a position \((b,\SpongeAbsorbIndex,\SpongeSqueezeIndex)\) consisting of a chain block index, absorb cursor, and squeeze cursor, let \(\mathsf A_\ell\) and \(\mathsf S_\ell\) advance these positions through \(\ell\) absorbed or squeezed symbols. Set \(\mathsf A_0=\mathsf S_0=\mathrm{id}\), and for \(\ell>0\),
+\begin{equation*}
+\begin{aligned}
+\mathsf A_\ell(b,\SpongeAbsorbIndex,\SpongeSqueezeIndex)&:=
+ \bigl(b+\lfloor(\SpongeAbsorbIndex+\ell-1)/\SpongeRate\rfloor,\ 1+((\SpongeAbsorbIndex+\ell-1)\bmod \SpongeRate),\ \SpongeRate\bigr),\\
+\mathsf S_\ell(b,\SpongeAbsorbIndex,\SpongeSqueezeIndex)&:=
+ \bigl(b+\lfloor(\SpongeSqueezeIndex+\ell-1)/\SpongeRate\rfloor,\ 0,\ 1+((\SpongeSqueezeIndex+\ell-1)\bmod \SpongeRate)\bigr).
+\end{aligned}
+\end{equation*}
+Start at \(\mathsf A_{\SaltLength}(0,0,\SpongeRate)\), then apply \(\mathsf A_{\IPProverMessageEncodedLength(j)}\) or \(\mathsf S_{\IPVerifierMessageEncodedLength(i)}\) in protocol order. Write \((b_j,i^P_{A,j},\cdot)\) for the position before prover message \(j\), \((B_i,i^V_{A,i},\cdot)\) for the position before verifier message \(i\), and \(B_i^+\) for the block index after it; set \(D_i:=B_i^+-B_i\). Let \(j_i\) be the last prover-message index before verifier message \(i\), if any. The boundary condition \(\beta_i\) means that this verifier message is the first protocol message, or that \(j_i\) exists and \(\IPProverMessageEncodedLength(j_i)>0\). The table \(\EncodedIPProverMessage\) stores the encoded prover messages already extracted.
+\begin{equation*}
+\begin{gathered}
+\mathsf{ParseChain}(\Instance;Q;\SpongePermutationState)\quad\text{(with }S\text{ as above)}\\[2pt]
+\left[\begin{array}{rl}
+1.& R:=\SpongePermutationState^{\mathrm{in}}_{0,\mathrm R}\|\cdots\|\SpongePermutationState^{\mathrm{in}}_{m,\mathrm R};\quad \EncodedIPProverMessage:=\varnothing;\quad \SpongePermutationState^{\mathrm{out}}_{-1,\mathrm R}:=0^{\SpongeRate}.\\
+2.& \text{if }|R|<\SaltLength,\ \text{return }\mathsf{none}.\\
+3.& \SaltString:=R[0:\SaltLength].\\
+4.& \text{for }i=1,\ldots,\IPVerifierMessageCount:\\
+5.& \quad\text{if }B_i>m,\ \text{return }\mathsf{none}.\\
+6.& \quad\text{if }j_i\text{ exists, write }j:=j_i:\\
+7.& \qquad t:=\SpongeRate{}b_j+i^P_{A,j};\quad\text{if }t+\IPProverMessageEncodedLength(j)>|R|,\ \text{return }\mathsf{none}.\\
+8.& \qquad \EncodedIPProverMessage_j:=R[t:t+\IPProverMessageEncodedLength(j)].\\
+9.& \quad\text{if }\beta_i\text{ and }i^V_{A,i}\ne \SpongeRate:\\
+10.& \qquad\text{if }\SpongePermutationState^{\mathrm{in}}_{B_i,\mathrm R}[i^V_{A,i}:\SpongeRate]\ne \SpongePermutationState^{\mathrm{out}}_{B_i-1,\mathrm R}[i^V_{A,i}:\SpongeRate],\ \text{return }\mathsf{none}.\\
+11.& \quad\text{if }B_i=m:\\
+12.& \qquad\text{if some }j\le m_i\text{ is absent from }\EncodedIPProverMessage,\ \text{return }\mathsf{none}.\\
+13.& \qquad\text{return }(i,\Instance,\SaltString,(\EncodedIPProverMessage_j)_{j\le m_i}).\\
+14.& \quad\text{if }B_i^+>m,\ \text{return }\mathsf{none}.\\
+15.& \quad\text{for each integer }h\text{ with }0\le h<D_i-1:\\
+16.& \qquad\text{if }\SpongePermutationState^{\mathrm{in}}_{B_i+h+1,\mathrm R}\ne \SpongePermutationState^{\mathrm{out}}_{B_i+h,\mathrm R},\ \text{return }\mathsf{none}.\\
+17.& \text{return }\mathsf{none}.
+\end{array}\right]
+\end{gathered}
+\end{equation*}
+A loop with no indices does nothing. The suffix check covers the initial zero rate and an empty salt. Salt and the first prover message may share a block. The internal squeeze check excludes the last output block, which the next prover message may overwrite.
+
+\end{definition}
+
+\paragraph{Lookahead procedure}
+
+\begin{definition}[LookAhead]
+\label{def:dsfs_lookahead}
+\lean{DuplexSpongeFS.Lookahead.LookaheadSequence, DuplexSpongeFS.Lookahead.LookaheadSequenceFamily, DuplexSpongeFS.Lookahead.S_LA, DuplexSpongeFS.Lookahead.linearScanForwards, DuplexSpongeFS.Lookahead.sampleVerifierMessageFromSequence, DuplexSpongeFS.Lookahead.linearLookAhead, DuplexSpongeFS.Lookahead.lookAhead}
+\leanok
+\uses{def:dsfs_query_answer_trace, def:dsfs_trace_tables, def:dsfs_duplex_state, constr:dsfs_transformation}
+The lookahead procedure \(\DSFSLookahead\) receives as input the permutation table \(\QueryLog_{\nabla}.\mathsf p\), a state \(\SpongePermutationState\in\Alphabet^{\SpongePermutationWidth}\), and a verifier-message index \(i\). It returns a special symbol \(\mathsf{err}\) or \(\mathsf{none}\), or an encoded verifier message \(\EncodedIPVerifierMessage_i\in\Alphabet^{\IPVerifierMessageEncodedLength(i)}\), where \(\IPVerifierMessageEncodedLength(i)\) is its encoded length.
+
+The procedure recovers rate blocks from one chain starting at \(\SpongePermutationState\), looking up each next pair by its full input state. It scans at most \(\SpongeVerifierMessageBlockCount(i)=\lceil\IPVerifierMessageEncodedLength(i)/\SpongeRate\rceil\) pairs. If the chain is nonempty but too short, it samples the missing rate blocks independently and uniformly. It works as follows; candidate sets contain distinct values.
+
+\medskip\noindent\textbf{Forward scan and completion.}
+\begin{equation*}
+\begin{gathered}
+\DSFSLookahead(\QueryLog_{\nabla}.\mathsf p,\SpongePermutationState,i)\\[2pt]
+\left[\begin{array}{rl}
+1.& \SpongePermutationState^{\mathrm{in}}:=\SpongePermutationState;\quad m:=0.\\
+2.& \text{for }a=1,\ldots,\SpongeVerifierMessageBlockCount(i):\\
+3.& \quad V:=\{\SpongePermutationState^{\mathrm{out}}:(\SpongePermutationState^{\mathrm{in}},\SpongePermutationState^{\mathrm{out}})\in \QueryLog_{\nabla}.\mathsf p\}.\\
+4.& \quad \text{if }|V|>1,\ \text{return }\mathsf{err}.\\
+5.& \quad \text{if }V=\varnothing,\ \text{break}.\\
+6.& \quad \text{let }\SpongePermutationState^{\mathrm{out}}\text{ be the unique element of }V.\\
+7.& \quad \text{if }\SpongePermutationState^{\mathrm{in}}_{\mathrm C}=\SpongePermutationState^{\mathrm{out}}_{\mathrm C},\ \text{break}.\\
+8.& \quad \SpongePermutationState^{\mathrm{out}}_{m,\mathrm R}:=\SpongePermutationState^{\mathrm{out}}_{\mathrm R};\quad m:=m+1;\quad \SpongePermutationState^{\mathrm{in}}:=\SpongePermutationState^{\mathrm{out}}.\\
+9.& \text{if }m=0,\ \text{return }\mathsf{none}.\\
+10.& \SpongePermutationState^{\mathrm{out}}_{m,\mathrm R},\ldots,\SpongePermutationState^{\mathrm{out}}_{\SpongeVerifierMessageBlockCount(i)-1,\mathrm R}\ \xleftarrow{\mathrm{ind.}}\Uniform(\Alphabet^{\SpongeRate}).\\
+11.& \text{return }(\SpongePermutationState^{\mathrm{out}}_{0,\mathrm R}\|\cdots\|\SpongePermutationState^{\mathrm{out}}_{\SpongeVerifierMessageBlockCount(i)-1,\mathrm R})[0:\IPVerifierMessageEncodedLength(i)].
+\end{array}\right]
+\end{gathered}
+\end{equation*}
+A capacity self-loop ends the scan without adding that pair. A conflicting lookup returns \(\mathsf{err}\) even after earlier pairs have been collected.
+
+\smallskip\noindent\emph{Associated chain-family specification.}
+The associated \(\DSFSLookaheadChainFamily\) specification is a supplied finite family of nonempty chains of at most \(\SpongeVerifierMessageBlockCount(i)\) table pairs, starting at \(\SpongePermutationState\), with full-state continuity and no capacity self-loops. For distinct members, neither flattened state list is a subsequence of the other: neither can be obtained from the other by deleting entries while preserving order. The scan above does not enumerate this family.
+\end{definition}
+
+\paragraph{Prover transformation}
+
+\begin{definition}[D2SQuery]
+\label{def:dsfs_d2squery}
+\lean{DuplexSpongeFS.ProverTransform.D2SQueryState, DuplexSpongeFS.ProverTransform.d2sQueryOracles, DuplexSpongeFS.ProverTransform.d2sRateBlocksFromVerifierMessage, DuplexSpongeFS.ProverTransform.d2sQueryStep, DuplexSpongeFS.ProverTransform.d2sQueryImpl}
+\leanok
+\uses{def:dsfs_query_answer_trace, def:dsfs_trace_tables, def:dsfs_backtrack, def:dsfs_codec, def:basic_fs_oracle_distribution, def:dsfs_oracle_distribution, constr:dsfs_transformation}
+The oracle wrapper \(\DSFSQueryWrapper\) uses intermediate round oracles to answer queries to \((\SpongeOracles)\). Number the \(\IPVerifierMessageCount\) verifier messages in protocol order, and let \(m_i\) count the prover messages preceding verifier message \(i\). Write \(\IPProverMessageEncodedLength(j)\) and \(\IPVerifierMessageEncodedLength(i)\) for their encoded lengths, and set \(\SpongeVerifierMessageBlockCount(i)=\lceil\IPVerifierMessageEncodedLength(i)/\SpongeRate\rceil\). The intermediate oracle distribution is
+\begin{equation*}
+\DSFSEncodedOracleDistribution:=\Uniform\Bigl(
+ \bigl(\InstanceSpace\times\Alphabet^{\SaltLength}\times
+ \prod_{j=1}^{m_i}\Alphabet^{\IPProverMessageEncodedLength(j)}\to\Alphabet^{\IPVerifierMessageEncodedLength(i)}\bigr)_{i\in[\IPVerifierMessageCount]}
+\Bigr).
+\end{equation*}
+Write \(\DSFSEncodedOracles=(\DSFSEncodedOracle_i)_{i\in[\IPVerifierMessageCount]}\) for oracles sampled from \(\DSFSEncodedOracleDistribution\). The wrapper \(\DSFSQueryWrapper^{\DSFSEncodedOracles}\) retains its state between queries and works as follows. Initialize an empty trace \(\QueryLog\), an empty query-answer index \(\QueryLog_{\nabla}\) (\Cref{def:dsfs_trace_tables}), and an empty \(\mathsf{Cache}_\SpongePermutation\). Here \(\mathsf{Cache}_\SpongePermutation\) is an ordered list of pending rate-block tails \((\SpongePermutationState,(\SpongeRateSegment^{(0)},\ldots,\SpongeRateSegment^{(a-1)}))\), keyed by the next input state \(\SpongePermutationState\), where \(a>0\) and each \(\SpongeRateSegment^{(j)}\in\Alphabet^{\SpongeRate}\). Capacities are sampled when these blocks are returned. A table lookup returns \(\bot\) for no match or several distinct matches; identical table pairs are stored once, while \(\QueryLog\) records every answered query. Every fresh sample below is independent of the preceding samples.
+\begin{equation*}
+\begin{gathered}
+\DSFSQueryWrapper^{\DSFSEncodedOracles}(\mathsf h,\Instance)\\[2pt]
+\left[\begin{array}{rl}
+1.& \SpongePermutationState^{\mathrm{out}}_{\mathrm C}:=\QueryLog_{\nabla}.\mathsf h.\mathsf{inlu}(\Instance).\\
+2.& \text{if }\SpongePermutationState^{\mathrm{out}}_{\mathrm C}=\bot:\\
+3.& \quad \SpongePermutationState^{\mathrm{out}}_{\mathrm C}\leftarrow\Uniform(\Alphabet^{\SpongeCapacity});\quad
+    \QueryLog_{\nabla}.\mathsf h.\mathsf{insert}(\Instance,\SpongePermutationState^{\mathrm{out}}_{\mathrm C}).\\
+4.& \text{append }(\mathsf h,\Instance,\SpongePermutationState^{\mathrm{out}}_{\mathrm C})\text{ to }\QueryLog.\\
+5.& \text{return }\SpongePermutationState^{\mathrm{out}}_{\mathrm C}.
+\end{array}\right]
+\end{gathered}
+\end{equation*}
+\begin{equation*}
+\begin{gathered}
+\DSFSQueryWrapper^{\DSFSEncodedOracles}(\mathsf p^{-1},\SpongePermutationState^{\mathrm{out}})\\[2pt]
+\left[\begin{array}{rl}
+1.& \SpongePermutationState^{\mathrm{in}}:=\QueryLog_{\nabla}.\mathsf p.\mathsf{outlu}(\SpongePermutationState^{\mathrm{out}}).\\
+2.& \text{if }\SpongePermutationState^{\mathrm{in}}=\bot:\\
+3.& \quad \SpongePermutationState^{\mathrm{in}}\leftarrow\Uniform(\Alphabet^{\SpongeRate+\SpongeCapacity});\quad
+    \QueryLog_{\nabla}.\mathsf p.\mathsf{insert}(\SpongePermutationState^{\mathrm{in}},\SpongePermutationState^{\mathrm{out}}).\\
+4.& \text{append }(\mathsf p^{-1},\SpongePermutationState^{\mathrm{out}},\SpongePermutationState^{\mathrm{in}})\text{ to }\QueryLog.\\
+5.& \text{return }\SpongePermutationState^{\mathrm{in}}.
+\end{array}\right]
+\end{gathered}
+\end{equation*}
+The forward handler passes its full index \(\QueryLog_{\nabla}\) to \(\DSFSBacktrack_{\mathrm{fwd}}\), which derives the temporary restriction of \Cref{def:dsfs_trace_tables}. The operation \(\mathsf{Pop}(\mathsf{Cache}_\SpongePermutation,\SpongePermutationState^{\mathrm{in}})\) removes the first tail keyed by \(\SpongePermutationState^{\mathrm{in}}\), returning that tail and the remaining list, or \(\bot\) without changing \(\mathsf{Cache}_\SpongePermutation\). A tuple \(q=(i,\Instance,\SaltString,(\EncodedIPProverMessage_j)_{j\le m_i})\) is \emph{encodable} when \(\EncodedIPProverMessage_j\in\operatorname{Im}(\CodecEncoder_j)\) for every \(j\le m_i\); \(\mathsf{none}\) is not encodable.
+\begin{equation*}
+\begin{gathered}
+\DSFSQueryWrapper^{\DSFSEncodedOracles}(\mathsf p,\SpongePermutationState^{\mathrm{in}})\\[2pt]
+\left[\begin{array}{rl}
+1.& B:=\mathsf{Pop}(\mathsf{Cache}_\SpongePermutation,\SpongePermutationState^{\mathrm{in}}).\\
+2.& \text{if }B=((\SpongeRateSegment^{(0)},\ldots,\SpongeRateSegment^{(a-1)}),\mathsf{Cache}'_\SpongePermutation):\\
+3.& \quad \SpongePermutationState^{\mathrm{out}}_{\mathrm C}\leftarrow\Uniform(\Alphabet^{\SpongeCapacity});\quad \SpongePermutationState^{\mathrm{out}}:=(\SpongeRateSegment^{(0)},\SpongePermutationState^{\mathrm{out}}_{\mathrm C}).\\
+4.& \quad \mathsf{Cache}_\SpongePermutation:=\mathsf{Cache}'_\SpongePermutation.\\
+5.& \quad \text{if }a>1:\\
+6.& \qquad\text{prepend }(\SpongePermutationState^{\mathrm{out}},(\SpongeRateSegment^{(j)})_{j=1}^{a-1})\text{ to }\mathsf{Cache}_\SpongePermutation.\\
+7.& \quad \QueryLog_{\nabla}.\mathsf p.\mathsf{insert}(\SpongePermutationState^{\mathrm{in}},\SpongePermutationState^{\mathrm{out}});\quad\text{go to line 22}.\\
+8.& q:=\DSFSBacktrack_{\mathrm{fwd}}(\QueryLog,\QueryLog_{\nabla},\SpongePermutationState^{\mathrm{in}}).\\
+9.& \text{if }q=\mathsf{err},\ \text{abort}.\\
+10.& \text{if }q=(i,\Instance,\SaltString,\EncodedIPProverMessage)\text{ is encodable}:\\
+11.& \quad\EncodedIPVerifierMessage_i\leftarrow \DSFSEncodedOracle_i(\Instance,\SaltString,\EncodedIPProverMessage).\\
+12.& \SpongePermutationState^{\mathrm{out}}:=\QueryLog_{\nabla}.\mathsf p.\mathsf{inlu}(\SpongePermutationState^{\mathrm{in}}).\\
+13.& \text{if }\SpongePermutationState^{\mathrm{out}}=\bot:\\
+14.& \quad\text{if }q\text{ is not encodable}:\quad \SpongePermutationState^{\mathrm{out}}\leftarrow\Uniform(\Alphabet^{\SpongeRate+\SpongeCapacity}).\\
+15.& \quad\text{else}:\quad z\leftarrow\Uniform(\Alphabet^{\SpongeRate\SpongeVerifierMessageBlockCount(i)-\IPVerifierMessageEncodedLength(i)}).\\
+16.& \qquad (\SpongeRateSegment^{(0)},\ldots,\SpongeRateSegment^{(\SpongeVerifierMessageBlockCount(i)-1)}):=\mathsf{Split}_{\SpongeRate}(\EncodedIPVerifierMessage_i\|z).\\
+17.& \qquad\text{if }\SpongeVerifierMessageBlockCount(i)=0,\ \text{abort}.\\
+18.& \qquad \SpongePermutationState^{\mathrm{out}}_{\mathrm C}\leftarrow\Uniform(\Alphabet^{\SpongeCapacity});\quad \SpongePermutationState^{\mathrm{out}}:=(\SpongeRateSegment^{(0)},\SpongePermutationState^{\mathrm{out}}_{\mathrm C}).\\
+19.& \qquad\text{if }\SpongeVerifierMessageBlockCount(i)>1:\\
+20.& \qquad\quad\text{append }(\SpongePermutationState^{\mathrm{out}},(\SpongeRateSegment^{(j)})_{j=1}^{\SpongeVerifierMessageBlockCount(i)-1})\text{ to }\mathsf{Cache}_\SpongePermutation.\\
+21.& \quad \QueryLog_{\nabla}.\mathsf p.\mathsf{insert}(\SpongePermutationState^{\mathrm{in}},\SpongePermutationState^{\mathrm{out}}).\\
+22.& \text{append }(\mathsf p,\SpongePermutationState^{\mathrm{in}},\SpongePermutationState^{\mathrm{out}})\text{ to }\QueryLog;\quad\text{return }\SpongePermutationState^{\mathrm{out}}.
+\end{array}\right]
+\end{gathered}
+\end{equation*}
+Here \(\mathsf{Split}_{\SpongeRate}\) splits a string into consecutive rate blocks. The pending tail is consumed before backtracking; its remaining blocks are prepended, whereas a newly programmed tail is appended. Line 11 queries \(\DSFSEncodedOracle_i\) even when line 12 finds an existing answer. Padding is empty for a complete final block; the zero-block abort is excluded by \(\IPVerifierMessageEncodedLength(i)>0\).
+\end{definition}
+
+\begin{definition}[D2SAlgo]
+\label{def:dsfs_d2salgo}
+\lean{D2SAlgoTransform, DuplexSpongeFS.ProverTransform.d2sCodecBridgeImpl, DuplexSpongeFS.ProverTransform.D2SAlgoMemo, DuplexSpongeFS.ProverTransform.d2sCodecBridgeImplMemo, DuplexSpongeFS.ProverTransform.D2FQueryProver, DuplexSpongeFS.ProverTransform.d2sAlgo}
+\leanok
+\uses{def:dsfs_d2squery, def:dsfs_codec, def:basic_fs_oracle_distribution}
+Let \(\NARGMaliciousProver\) be a malicious DSFS prover, and let \(\OracleFamily=(\OracleFunction_i)_{i\in[\IPVerifierMessageCount]}\) be the basic Fiat--Shamir round oracles of \Cref{def:basic_fs_oracle_distribution}. The procedure \(\DSFSProverTransform^{\OracleFamily}(\NARGMaliciousProver)\) runs this prover with \((\SpongeOracles)\)-queries answered by \(\DSFSQueryWrapper\), and returns its instance and NARG string with the salt encoded for basic Fiat--Shamir, or aborts. Here \(\IPVerifierMessageCount\) counts verifier messages in protocol order, \(m_i\) counts prover messages before verifier message \(i\), and \(\IPProverMessageCount\) counts all prover messages. Let \(\DSFSSaltEncoding:\Alphabet^{\SaltLength}\to\SaltType\) be an injective salt encoding. The procedure works as follows.
+\begin{equation*}
+\begin{gathered}
+\DSFSProverTransform^{\OracleFamily}(\NARGMaliciousProver)\\[2pt]
+\left[\begin{array}{rl}
+1.& \QueryLog_i:=[]\quad(i\in[\IPVerifierMessageCount]).\\
+2.& \text{initialize }\DSFSQueryWrapper^{\DSFSEncodedOracles}\text{ with the handlers }\DSFSEncodedOracle_i\text{ below}.\\
+3.& (\Instance,(\SaltString,\IPProverMessage_1,\ldots,\IPProverMessage_{\IPProverMessageCount}))\leftarrow\NARGMaliciousProver^{\DSFSQueryWrapper^{\DSFSEncodedOracles}}.\\
+4.& \text{return }(\Instance,(\DSFSSaltEncoding(\SaltString),\IPProverMessage_1,\ldots,\IPProverMessage_{\IPProverMessageCount})).
+\end{array}\right]
+\end{gathered}
+\end{equation*}
+\medskip\noindent\emph{Intermediate-oracle handler.}
+The memo \(\QueryLog_i\) stores encoded responses under the cache lookup key \(K\) defined below; \(\QueryLog_i[K]\) returns the first stored response, or \(\bot\). Each intermediate query is answered by the following handler, which shares \(\QueryLog_i\) across calls:
+\begin{equation*}
+\begin{gathered}
+\DSFSEncodedOracle_i(\Instance,\SaltString,(\EncodedIPProverMessage_j)_{j\le m_i})\\[2pt]
+\left[\begin{array}{rl}
+1.& \check\SaltString:=\DSFSSaltEncoding(\SaltString);\quad K:=(\Instance,\check\SaltString,(\EncodedIPProverMessage_j)_{j\le m_i}).\\
+2.& \EncodedIPVerifierMessage_{\mathrm{old}}:=\QueryLog_i[K].\\
+3.& \text{if some }\EncodedIPProverMessage_j\notin\operatorname{Im}(\CodecEncoder_j),\ \text{abort}.\\
+4.& \IPProverMessage_j:=\CodecEncoder_j^{-1}(\EncodedIPProverMessage_j)\quad(j\le m_i).\\
+5.& \IPVerifierMessage_i\leftarrow \OracleFunction_i(\Instance,\check\SaltString,(\IPProverMessage_j)_{j\le m_i}).\\
+6.& \text{if }\EncodedIPVerifierMessage_{\mathrm{old}}\ne\bot,\ \text{return }\EncodedIPVerifierMessage_{\mathrm{old}}.\\
+7.& \EncodedIPVerifierMessage_i\leftarrow\Uniform(\CodecDecoder_i^{-1}(\IPVerifierMessage_i)).\\
+8.& \text{append }(K,\EncodedIPVerifierMessage_i)\text{ to }\QueryLog_i;\quad\text{return }\EncodedIPVerifierMessage_i.
+\end{array}\right]
+\end{gathered}
+\end{equation*}
+The inverse \(\CodecEncoder_j^{-1}\) is unique, while \(\CodecDecoder_i^{-1}(\IPVerifierMessage_i)\) denotes all encoded strings decoding to \(\IPVerifierMessage_i\). The wrapper only calls \(\DSFSEncodedOracle_i\) on encodable prefixes. Even a memo hit issues the \(\OracleFunction_i\)-query in line 5; only preimage sampling is skipped. Other public-oracle queries pass through unchanged; an abort in \(\DSFSQueryWrapper\) or an intermediate-oracle handler aborts \(\DSFSProverTransform\). For binary salts one may take \(\SaltType=\{0,1\}^{\SaltLength_\star}\), where \(\SaltLength_\star=\lceil\log_2(|\Alphabet|^{\SaltLength})\rceil\).
+\end{definition}
+
+\begin{lemma}[D2SAlgo query complexity]
+\label{lem:dsfs_d2salgo_query_complexity}
+% The query-complexity proof is linked in the main-lemma commit.
+\uses{def:dsfs_d2salgo, def:counted_queries}
+Let \(\NARGMaliciousProver\) make at most \(\SpongeHashQueryBound\), \(\SpongePermutationQueryBound\), and \(\SpongeInversePermutationQueryBound\) queries to \(\SpongeHash\), \(\SpongePermutation\), and \(\SpongeInversePermutation\) respectively. Then \(\DSFSProverTransform^{\OracleFamily}(\NARGMaliciousProver)\) makes at most
+\begin{equation*}
+\theta_{\star}(\SpongeHashQueryBound, \SpongePermutationQueryBound, \SpongeInversePermutationQueryBound)
+\defeq \SpongePermutationQueryBound
+\end{equation*}
+queries to the basic-FS round oracles \(\OracleFamily\), which return verifier messages from the statement, encoded salt, and prover-message prefix (\Cref{def:dsfs_d2salgo}).
+\end{lemma}
+
+\begin{proof}
+\uses{def:dsfs_d2squery, def:dsfs_d2salgo}
+Inspecting \Cref{def:dsfs_d2squery}, a query to \(\DSFSEncodedOracle_i\) (and hence, through the codec conversion, to \(\OracleFunction_i\)) is issued only when answering a \(\SpongePermutation\) query, in the branch where \(\DSFSBacktrack_{\mathrm{fwd}}\) returns a tuple with all messages in the image of the codec, and at most one such query is issued per \(\SpongePermutation\) query. Queries to \(\SpongeHash\) and \(\SpongeInversePermutation\) never query \(\DSFSEncodedOracles\). Each response to a \(\DSFSEncodedOracle_i\)-query queries \(\OracleFamily\) once, even on a memo hit; memoization avoids resampling the preimage, not the query. Hence the number of \(\OracleFamily\)-queries is bounded by the number of \(\SpongePermutation\)-queries of \(\NARGMaliciousProver\), namely \(\SpongePermutationQueryBound\).
+\end{proof}
+
+\paragraph{Trace transformation}
+
+\begin{definition}[StdTrace]
+\label{def:dsfs_stdtrace}
+\lean{DuplexSpongeFS.TraceTransform.StdTraceEntry, DuplexSpongeFS.TraceTransform.StdTraceState, DuplexSpongeFS.TraceTransform.stdTraceDelta, DuplexSpongeFS.TraceTransform.stdTraceLookupOrLookAhead, DuplexSpongeFS.TraceTransform.stdTraceHandleBacktrackTuple, DuplexSpongeFS.TraceTransform.stdTraceHandlePQuery, DuplexSpongeFS.TraceTransform.hybEncodedProverMessagesBefore?}
+\leanok
+\uses{def:dsfs_query_answer_trace, def:dsfs_trace_tables, def:dsfs_backtrack, def:dsfs_lookahead, def:dsfs_codec, def:dsfs_d2squery}
+The procedure \(\DSFSStandardTrace\) receives an \((\SpongeOracles)\)-trace \(\QueryLog\) and returns a query-answer trace \(\QueryLog_{\mathrm{std}}\) for the intermediate oracles \(\DSFSEncodedOracles\) of \Cref{def:dsfs_d2squery}, or aborts. It processes the forward queries in trace order, using \(\DSFSBacktrack_{\mathrm{fwd}}\) to recover each intermediate query, then reusing its stored answer or calling \(\DSFSLookahead\) to obtain one. It builds the forward-only index \(\QueryLog_{\nabla}^{\to}\) from \Cref{def:dsfs_trace_tables} once from the entire supplied trace, including later entries, and keeps this index unchanged throughout translation.
+
+The output retains repeated queries; the memo \(\QueryLog_{\mathrm{std}}^{\mathrm{LA}}\) stores one sampled answer for each intermediate-oracle query \(q=(i,\Instance,\SaltString,(\EncodedIPProverMessage_j)_{j\le m_i})\), with \(\QueryLog_{\mathrm{std}}^{\mathrm{LA}}[q]=\bot\) on a miss. Here \(m_i\) counts prover messages before verifier message \(i\). The procedure works as follows.
+\begin{equation*}
+\begin{gathered}
+\DSFSStandardTrace(\QueryLog)\\[2pt]
+\left[\begin{array}{rl}
+1.& \QueryLog_{\mathrm{std}}:=[];\quad \QueryLog_{\mathrm{std}}^{\mathrm{LA}}:=[];\quad\text{initialize empty }\QueryLog_{\nabla}^{\to}.\\
+2.& \text{for each }(\mathsf h,\Instance,\SpongePermutationState^{\mathrm{out}}_{\mathrm C})\in\QueryLog:\\
+  & \quad\QueryLog_{\nabla}^{\to}.\mathsf h.\mathsf{insert}(\Instance,\SpongePermutationState^{\mathrm{out}}_{\mathrm C}).\\
+3.& \text{for each }(\mathsf p,\SpongePermutationState^{\mathrm{in}},\SpongePermutationState^{\mathrm{out}})\in\QueryLog:\\
+  & \quad\QueryLog_{\nabla}^{\to}.\mathsf p.\mathsf{insert}(\SpongePermutationState^{\mathrm{in}},\SpongePermutationState^{\mathrm{out}}).\\
+4.& \text{for }j=1,\ldots,|\QueryLog|:\\
+5.& \quad\text{if }\QueryLog_j\text{ is not }(\mathsf p,\SpongePermutationState^{\mathrm{in}},\SpongePermutationState^{\mathrm{out}}),\ \text{continue}.\\
+6.& \quad q:=\DSFSBacktrack_{\mathrm{fwd}}(\QueryLog,\QueryLog_{\nabla}^{\to},\SpongePermutationState^{\mathrm{in}}).\\
+7.& \quad\text{if }q=\mathsf{err},\ \text{abort}.\\
+8.& \quad\text{if }q=\mathsf{none}\text{ or }q\text{ is not encodable},\ \text{continue}.\\
+9.& \quad\text{write }q=(i,\Instance,\SaltString,(\EncodedIPProverMessage_\iota)_{\iota\le m_i});\quad \EncodedIPVerifierMessage_i:=\QueryLog_{\mathrm{std}}^{\mathrm{LA}}[q].\\
+10.& \quad\text{if }\EncodedIPVerifierMessage_i=\bot:\\
+11.& \qquad\EncodedIPVerifierMessage_i\leftarrow\DSFSLookahead(\QueryLog_{\nabla}^{\to}.\mathsf p,\SpongePermutationState^{\mathrm{in}},i).\\
+12.& \qquad\text{if }\EncodedIPVerifierMessage_i\in\{\mathsf{err},\mathsf{none}\},\ \text{abort}.\\
+13.& \qquad\text{append }(q,\EncodedIPVerifierMessage_i)\text{ to }\QueryLog_{\mathrm{std}}^{\mathrm{LA}}.\\
+14.& \quad\text{append }(q,\EncodedIPVerifierMessage_i)\text{ to }\QueryLog_{\mathrm{std}}.\\
+15.& \text{return }\QueryLog_{\mathrm{std}}.
+\end{array}\right]
+\end{gathered}
+\end{equation*}
+Encodability is the codec-image test in \Cref{def:dsfs_d2squery}. \(\DSFSBacktrack_{\mathrm{fwd}}\) derives a temporary forward-first restriction as in \Cref{def:dsfs_trace_tables}; \(\DSFSLookahead\) reads the unchanged \(\QueryLog_{\nabla}^{\to}.\mathsf p\).
+\end{definition}
+
+\begin{remark}[{Comparison with~\cite[Section~5.5, StdTrace Item~4(a)]{CO25}}]
+\label{rem:dsfs_stdtrace_comparison}
+\uses{def:dsfs_stdtrace}
+In its \(\DSFSLookahead\) branch, the paper's \(\DSFSStandardTrace\) aborts on \(\mathsf{err}\) and asserts that \(\mathsf{none}\) cannot occur because \((\mathsf p,\SpongePermutationState^{\mathrm{in}},\SpongePermutationState^{\mathrm{out}})\in\QueryLog\). Our procedure aborts on either result in this branch. Here \(\DSFSBadEvent(\QueryLog)\) denotes the event of a capacity collision or inconsistent answers to permutation queries, as specified in \Cref{def:dsfs_basic_bad_events}. Under \(\neg\DSFSBadEvent(\QueryLog)\) and nondegenerate rounds, \Cref{lem:dsfs_stdtrace_no_abort} rules out \(\mathsf{none}\).
+\end{remark}
+
+\begin{definition}[D2STrace]
+\label{def:dsfs_d2strace}
+\lean{D2STraceTransform, DuplexSpongeFS.TraceTransform.stdTraceEntryToFSQuerySalted?, DuplexSpongeFS.TraceTransform.d2sTraceSalted}
+\leanok
+\uses{def:dsfs_stdtrace, def:dsfs_codec, def:basic_fs_oracle_distribution}
+The procedure \(\DSFSTraceTransform\) receives an \((\SpongeOracles)\)-trace \(\QueryLog\) and returns a query-answer trace for the basic Fiat--Shamir round oracles, or aborts. It first runs \(\DSFSStandardTrace\), then decodes the prover and verifier messages and encodes the salt in each resulting entry. Let \(m_i\) count the prover messages before verifier message \(i\), and let \(\DSFSSaltEncoding:\Alphabet^{\SaltLength}\to\SaltType\) be an injective salt encoding. It works as follows.
+\begin{equation*}
+\begin{gathered}
+\DSFSTraceTransform(\QueryLog)\\[2pt]
+\left[\begin{array}{rl}
+1.& \widehat{\QueryLog}_{\mathrm{std}}\leftarrow\DSFSStandardTrace(\QueryLog);\quad \QueryLog_{\mathrm{std}}:=[].\\
+2.& \text{for each }((i,\Instance,\SaltString,(\EncodedIPProverMessage_j)_{j\le m_i}),\EncodedIPVerifierMessage_i)\text{ in }\widehat{\QueryLog}_{\mathrm{std}}:\\
+3.& \quad\text{if some }\EncodedIPProverMessage_j\notin\operatorname{Im}(\CodecEncoder_j),\ \text{continue}.\\
+4.& \quad\IPProverMessage_j:=\CodecEncoder_j^{-1}(\EncodedIPProverMessage_j)\quad(j\le m_i).\\
+5.& \quad\IPVerifierMessage_i:=\CodecDecoder_i(\EncodedIPVerifierMessage_i);\quad\check\SaltString:=\DSFSSaltEncoding(\SaltString).\\
+6.& \quad\text{append }((i,\Instance,\check\SaltString,(\IPProverMessage_j)_{j\le m_i}),\IPVerifierMessage_i)\text{ to }\QueryLog_{\mathrm{std}}.\\
+7.& \text{return }\QueryLog_{\mathrm{std}}.
+\end{array}\right]
+\end{gathered}
+\end{equation*}
+The transformation is randomized through LookAhead's completion of missing rate blocks. Aborts propagate; returning an empty log on abort is a separate convention of its caller. For a source-tagged log, the implementation interleaves the same steps: each forward query contributes at most one translated entry, retaining its original tag when an entry is produced, and other public-oracle entries pass through unchanged. Relative order and tags are preserved. The codec-image check in line 3 has already been enforced by \(\DSFSStandardTrace\).
+\end{definition}
+
+\begin{remark}[Time complexity]
+\label{rem:dsfs_procedures_time}
+\uses{def:dsfs_backtrack, def:dsfs_lookahead, def:dsfs_d2squery, def:dsfs_stdtrace}
+The paper's runtime estimates assume efficient sorted lookup structures. The formal development verifies query counts and output distributions, not those runtime estimates. Its list-backed query-answer index \(\QueryLog_{\nabla}\) and forward-first restriction \(\QueryLog_{\nabla}^{\mathrm{ff}}\) (\Cref{def:dsfs_trace_tables}) do not provide logarithmic lookup guarantees.
+\end{remark}

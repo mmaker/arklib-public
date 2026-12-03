@@ -44,6 +44,14 @@ Fixed by `lake exe lint-style`, whose header policy requires the span between th
 and the first `/-!` to contain nothing but a module header. The copyright block stays first and the
 section goes *after* the docstring:
 
+Long `public import` names are single Lean tokens. The style checker allows a module-name token
+over 100 characters on an import line or its indented continuation line; the ordinary line limit
+still applies to other code and trailing comments.
+
+The generated umbrella re-exports the source tree through tracked
+`ArkLib/GeneratedImports/Chunk*.lean` files. The style checker follows their public imports when
+it checks that every tracked module is in the umbrella.
+
 ```lean
 /-
 Copyright (c) 2024-2026 ArkLib Contributors. All rights reserved.

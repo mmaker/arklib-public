@@ -12,7 +12,11 @@ The oracle notation below follows~\cite[Chapter~7]{ChiesaYogev2024}.
 
 With \([n]\) we denote the range \(\set{1, \dots, n}\).
 % and \(\Range{n}{m}\) denotes the range \(\set{n, n+1, \dots, m}\) if \(n \leq m\), otherwise it denotes the empty set.
-An alphabet \(\Alphabet\) is a non-empty finite set, containing an element \(0 \in \Alphabet\) denoted \emph{default value}. The Kleene closure \(\Alphabet^{*}\) denotes all finite-length strings over \(\Alphabet\).
+An alphabet \(\Alphabet\) is a non-empty finite set\footnote{The paper uses a total order for
+logarithmic-time sorted lookup. The Lean scans in \Cref{def:dsfs_backtrack} and
+\Cref{def:dsfs_lookahead} make no such runtime claim.}, containing an element
+\(0 \in \Alphabet\) denoted \emph{default value}. The Kleene closure \(\Alphabet^{*}\)
+denotes all finite-length strings over \(\Alphabet\).
 
 Throughout this section, fix the alphabet \(\Alphabet\), rate \(\SpongeRate\), capacity \(\SpongeCapacity\), salt length \(\SaltLength\), salt space and encoding, protocol with its statement and message spaces, and codec \(\DSFSCodec\). The sponge oracle distribution \(\SpongeOracleDistribution\) of \Cref{def:dsfs_oracle_distribution} depends on the statement space \(\InstanceSpace\), alphabet, rate and capacity: hash values lie in \(\Alphabet^{\SpongeCapacity}\), and the permutation acts on \(\Alphabet^{\SpongeRate+\SpongeCapacity}\). Security errors may depend on all these fixed data; we display their query or move budget as the varying argument.
 

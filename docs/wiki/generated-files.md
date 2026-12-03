@@ -24,8 +24,15 @@ ordinary feature PRs do not (see below).
 
 - `./scripts/update-lib.sh` only uses tracked `ArkLib/**/*.lean` files, and fails fast if
   untracked Lean files would be skipped. `git add` new paths before running validation.
+- The generator writes tracked source imports into `ArkLib/GeneratedImports/Chunk*.lean` in
+  groups of 600, then has `ArkLib.lean` publicly import those chunks. This keeps each generated
+  file below the 1,500-line limit and preserves the public import closure. Stage new chunks before
+  validation; `check-imports.sh` checks the root and every chunk.
 - The generator wraps any `public import` that would exceed 100 characters, placing its module
-  name on an indented continuation line.
+  name on an indented continuation line. A module name is one Lean token and cannot itself be
+  wrapped. Names longer than the line limit stay in generated `ArkLib.lean`; the generated chunks
+  contain only lines below the limit. `lint-style` accepts an unbreakable import token, while
+  comments and ordinary source lines still obey the limit.
 - After merging `main` into a branch that adds Lean files, rerun `./scripts/update-lib.sh` and
   stage `ArkLib.lean`. Resolving the umbrella conflict with only one side can omit the branch's
   modules. Branches predating the module-system migration also need the

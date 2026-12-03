@@ -351,13 +351,26 @@ private def headerViolations (lines codeLines : Array String) : Array Violation 
     result := result.push <| violation "ERR_MOD" badLine "Module docstring missing, or too late"
   return result
 
+/-- A module name is one lexical token, so a long import path cannot be line-wrapped. -/
+private def isUnbreakableImportPath (line previous : String) : Bool :=
+  let trimmed := line.trimAscii.toString
+  let words := trimmed.splitOn " "
+  if previous.trimAscii.toString == "public import" &&
+      trimmed.startsWith "ArkLib." && words.length == 1 then
+    true
+  else match line.splitOn " " with
+  | ["import", path] | ["public", "import", path] =>
+      path.startsWith "ArkLib." && !path.contains '\t' && !path.contains '-'
+  | _ => false
+
 private def lineViolations (lines codeLines : Array String) : Array Violation := Id.run do
   let mut result := #[]
   for h : i in [:lines.size] do
     let line := lines[i]
     let code := codeLines[i]!
     let trimmed := code.trimAscii.toString
-    if line.length > 100 && !line.contains "http" && !line.contains "#align" then
+    if line.length > 100 && !line.contains "http" && !line.contains "#align" &&
+        !isUnbreakableImportPath line (if i == 0 then "" else lines[i - 1]!) then
       result := result.push <| violation "ERR_LIN" (i + 1) "Line has more than 100 characters"
     if line.endsWith " " || line.endsWith "\t" then
       result := result.push <| violation "ERR_TWS" (i + 1) "Trailing whitespace detected"
@@ -870,6 +883,16 @@ def runSelfTests : IO Unit := do
   assertSelfTest (!hasCode "ERR_IND" #["def value : Fin 1 where--",
     "  val := 0", "  isLt := by decide"])
     "an empty trailing comment after `where` must preserve two-space field indentation"
+  let longImport := "public import ArkLib." ++ String.ofList (List.replicate 90 'A')
+  assertSelfTest (!hasCode "ERR_LIN" #[longImport])
+    "a single unbreakable ArkLib module path must be accepted"
+  assertSelfTest (!hasCode "ERR_LIN" #["public import", "  ArkLib." ++
+    String.ofList (List.replicate 90 'A')])
+    "a generated two-line import must accept its unbreakable module path"
+  assertSelfTest (hasCode "ERR_LIN" #[longImport ++ " -- a long comment"])
+    "trailing comments on imports must still obey the line limit"
+  assertSelfTest (hasCode "ERR_LIN" #["def path := \"" ++ longImport ++ "\""])
+    "ordinary long source lines must still be rejected"
   assertSelfTest (violationExitCode 0 == 0 && violationExitCode 1 == 1 &&
     violationExitCode 125 == 125 && violationExitCode 126 == 125)
     "violations must map to a portable nonzero process exit code"
