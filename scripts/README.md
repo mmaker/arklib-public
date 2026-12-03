@@ -11,7 +11,7 @@ This directory contains various utility scripts for the ArkLib project.
 - **`module_times.py`** - Per-module compile-time table that travels with the CI build cache
 - **`build_timing_metadata.py`** - Versioned attribution metadata writer/validator for timing artifacts
 - **`test-build-timing-report.sh`** - Deterministic report, metadata, and workflow-policy fixtures
-- **`update-lib.sh`** - Update ArkLib.lean with all imports from source files
+- **`update-lib.sh`** - Generate ArkLib.lean from the terminal modules of the public-import graph
 - **`check-imports.sh`** - Check whether `ArkLib.lean` is up to date with all tracked source modules
 - **`check-warning-log.py`** - Fail on scoped warning classes found in a captured build log
 - **`AxiomSweep.lean`** (`lake exe axiomsweep`) - Kernel-level axiom/`sorry` accounting and
@@ -154,7 +154,7 @@ bash scripts/build_timing_report.sh --help
 
 ### Update Library Imports
 ```bash
-# Update ArkLib.lean with all imports
+# Update ArkLib.lean with the public-import terminals
 ./scripts/update-lib.sh
 
 # Check if imports are up to date

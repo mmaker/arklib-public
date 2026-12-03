@@ -46,6 +46,10 @@ ordinary feature PRs do not (see below).
   that workflow. Commit paper pages in feature PRs only when they contain real ArkLib-specific
   content.
 - Generated site and blueprint output are for review and deployment, not authoring.
+- `ArkLib.lean` imports the terminal modules of ArkLib's public-import graph. Every tracked module
+  remains reachable through `public import`; the source-policy gate checks that closure. This keeps
+  the generated root under Lean's 1500-line limit without import chunk files. Regenerate it rather
+  than editing it by hand.
 - If a path looks derived, confirm its source of truth before editing it.
 
 ## Reusing local documentation caches
