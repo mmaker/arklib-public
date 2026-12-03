@@ -313,6 +313,12 @@ home_page/            site assets and assembled website root
   simulation lives upstream in `VCVio/OracleComp/SimSemantics/StateT/Basic.lean`.
   Complete-prefix conversion lemmas belong beside `ProtocolSpec.MessagesUpTo.completeMessages`.
   The reference executions support the completeness proofs.
+- Shared DSFS security and completeness support lives in `FiatShamir/DecoderBias.lean`,
+  `DuplexSponge/Nondegeneracy.lean`,
+  `DuplexSponge/QueryBounds.lean`, and
+  `DuplexSponge/Permutation/{Conditioning,Adaptive,UniformRestriction,Subdistribution,
+  KilledProgramming,CapacityBounds}.lean`. These modules are independent of the quantitative
+  completeness theorem and stay in ArkLib at the pinned VCVio revision.
 - General DSFS probability and sampling infrastructure comes from VCV-io: `discreteTVDist` with
   mixture and triangle bounds in `VCVio/EvalDist/DiscreteTVDist` and
   `VCVio/OracleComp/EvalDist/DiscreteTVDistBind`, finitely supported comparisons in

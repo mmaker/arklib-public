@@ -973,6 +973,7 @@ public import ArkLib.OracleReduction.NARG.FiatShamir.Canonical.Construction
 public import ArkLib.OracleReduction.NARG.FiatShamir.Canonical.Security.Proofs.Soundness
 public import ArkLib.OracleReduction.NARG.FiatShamir.Canonical.Security.Soundness
 public import ArkLib.OracleReduction.NARG.FiatShamir.Codec
+public import ArkLib.OracleReduction.NARG.FiatShamir.DecoderBias
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Completeness
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Completeness.Execution
@@ -981,6 +982,14 @@ public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Completeness.P
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Completeness.ReferenceExecution
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Construction
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Defs
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Nondegeneracy
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.Adaptive
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.CapacityBounds
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.Conditioning
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.KilledProgramming
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.Subdistribution
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.UniformRestriction
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.QueryBounds
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Sponge
 public import ArkLib.OracleReduction.Prelude
 public import ArkLib.OracleReduction.ProtocolSpec.Basic
