@@ -7,6 +7,10 @@ module
 
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Construction
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Completeness.Execution
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Completeness.Capacity
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Nondegeneracy
+public import ArkLib.OracleReduction.NARG.FiatShamir.DecoderBias
+import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Completeness.Bounds
 
 /-!
 # Completeness of duplex-sponge Fiat–Shamir
@@ -28,6 +32,8 @@ handlers must preserve the ambient state, as stated by
   realization directly.
 * `DuplexSpongeFS.duplex_sponge_fiat_shamir_bytes_perfect_completeness` gives the same guarantee
   for serialized payloads.
+* `duplex_sponge_fiat_shamir_payload_completeness` and
+  `duplex_sponge_fiat_shamir_completeness` give quantitative bounds.
 
 ## References
 
@@ -83,5 +89,51 @@ theorem duplex_sponge_fiat_shamir_bytes_perfect_completeness
   exact duplex_sponge_fiat_shamir_perfect_completeness IP init impl saltLength hTerminal hComplete
 
 end Perfect
+
+section Quantitative
+
+variable (bias : Codec.DecoderBias (inferInstance : Codec pSpec U))
+
+variable [∀ i, VCVCompatible (pSpec.Challenge i)]
+  [∀ i, SampleableType (pSpec.Challenge i)] {ε : ℝ≥0}
+
+/-- Quantitative completeness of the typed salted duplex-sponge Fiat–Shamir argument.
+
+The compiler uses the caller's uniform salt and per-round challenge samplers. Under
+nondegenerate rounds, the
+additional error is at most the finite-capacity term `min 1 (L² / |U|^C)` plus the sum of the
+per-round decoder biases. Here `L` bounds the number of rate blocks in the honest salted
+execution. The challenge handlers omitted by the compiled prover must preserve the ambient state. -/
+theorem duplex_sponge_fiat_shamir_payload_completeness
+    (saltLength : ℕ) [SampleableType (Vector U saltLength)]
+    (hNondegenerate : NondegenerateRounds pSpec)
+    (hTerminal : IP.PreservesTerminalState impl)
+    (hComplete : IP.completeness init impl relation ε) :
+    (IP.duplexSpongeFiatShamirUniform (U := U) saltLength).completeness
+      (DuplexSpongeOracleFamily.sampleWithState init)
+      (DuplexSpongeOracleFamily.withStatefulOracle impl) relation
+      (ε + (spongeLoss (pSpec := pSpec) (U := U) saltLength +
+        ∑ i, bias.bound i)) :=
+  statefulCompleteness saltLength bias IP init impl relation ε hNondegenerate hTerminal hComplete
+
+/-- Serializing the salted DSFS argument preserves its quantitative completeness bound. -/
+theorem duplex_sponge_fiat_shamir_completeness
+    {saltLength : ℕ} [SampleableType (Vector U saltLength)]
+    (serializer : Serializer (DSFSTypedNARGString pSpec U saltLength))
+    (hNondegenerate : NondegenerateRounds pSpec)
+    (hTerminal : IP.PreservesTerminalState impl)
+    (hComplete : IP.completeness init impl relation ε) :
+    (IP.duplexSpongeFiatShamirBytesUniform saltLength serializer).completeness
+      (DuplexSpongeOracleFamily.sampleWithState init)
+      (DuplexSpongeOracleFamily.withStatefulOracle impl) relation
+      (ε + (spongeLoss (pSpec := pSpec) (U := U) saltLength +
+        ∑ i, bias.bound i)) := by
+  rw [InteractiveProtocol.duplexSpongeFiatShamirBytesUniform,
+    NonInteractiveArgument.Randomized.completeness,
+    NonInteractiveArgument.serialize_completeness_iff]
+  exact duplex_sponge_fiat_shamir_payload_completeness IP init impl bias saltLength
+    hNondegenerate hTerminal hComplete
+
+end Quantitative
 
 end DuplexSpongeFS

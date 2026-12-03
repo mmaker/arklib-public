@@ -308,6 +308,8 @@ home_page/            site assets and assembled website root
   and reference executions including the state passed to the verifier. `Perfect.lean`
   gives transcript reconstruction and fixed-oracle support inclusion. The public
   statements live in `DuplexSponge/Completeness.lean`.
+  The quantitative proof uses shared `Security/PermutationProgramming/Comparison.lean` and
+  `DuplexSponge/Completeness/{TaggedExecution,IIDExecution,Capacity,Bounds}.lean`.
   Generic one-message execution and stateless completeness lemmas live in
   `OracleReduction/Execution.lean` and `OracleReduction/Security/Basic.lean`; read-only handler
   simulation lives upstream in `VCVio/OracleComp/SimSemantics/StateT/Basic.lean`.

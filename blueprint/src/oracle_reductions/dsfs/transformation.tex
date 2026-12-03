@@ -156,3 +156,36 @@ payload. Serialization preserves the same acceptance probability.
 For the protocol-facing DSFS compiler, the serialization law of \Cref{def:narg_serializer}
 preserves honest execution of the argument in \Cref{constr:dsfs_transformation}.
 \end{remark}
+
+\begin{theorem}[Quantitative completeness of salted DSFS]
+\label{thm:dsfs_quantitative_completeness}
+\lean{DuplexSpongeFS.duplex_sponge_fiat_shamir_payload_completeness,
+  DuplexSpongeFS.duplex_sponge_fiat_shamir_completeness}
+\leanok
+\uses{constr:dsfs_transformation, def:dsfs_codec, def:completeness, def:narg_serializer}
+Suppose the public-coin protocol has completeness error \(\epsilon\) for \(\Relation\),
+its message schedule has nondegenerate rounds, and each verifier-message decoder has
+total-variation bias at most \(\DSFSCodecBias{i}\). Use the same stateful ambient handler,
+uniform private salt, and ambient-state preservation hypothesis as in
+\Cref{thm:dsfs_perfect_completeness}. For the ideal sponge oracle distribution, the
+salted DSFS argument has completeness error at most
+\[
+  \epsilon + \min\left(1,\frac{L^2}{|\Alphabet|^{\SpongeCapacity}}\right)
+  + \sum_{i\in\IPVerifierPositions}\DSFSCodecBias{i}.
+\]
+Here \(L\) counts rate blocks for the salt and every encoded message. The budget also
+charges terminal prover messages whose absorption the reference execution skips.
+The typed payload and its byte serialization satisfy the same bound.
+\end{theorem}
+
+\begin{proof}
+Fix a related instance and witness, initial ambient state, and hash function. Compare the
+joint law of the recorded transcript and final ambient state under a uniform permutation
+with the law produced by independent uniform squeezing. The capacity-collision bound
+limits this distance by \(\min(1,L^2/|\Alphabet|^{\SpongeCapacity})\). For nondegenerate
+rounds, decoding the independent uniform encoded verifier messages adds at most the sum
+of decoder biases. The verifier reconstruction law transfers this distance to the
+acceptance probabilities; averaging over the ambient initialization and hash function
+establishes the payload bound. Serialization preserves honest execution.
+\leanok
+\end{proof}

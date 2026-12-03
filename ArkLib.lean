@@ -123,11 +123,8 @@ public import ArkLib.OracleReduction.Composition.Sequential.Append.NoAmbient
 public import ArkLib.OracleReduction.Composition.Sequential.Completeness
 public import ArkLib.OracleReduction.Equiv
 public import ArkLib.OracleReduction.NARG.FiatShamir.Canonical
-public import ArkLib.OracleReduction.NARG.FiatShamir.DecoderBias
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge
-public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Nondegeneracy
-public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.CapacityBounds
-public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.QueryBounds
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Completeness.Bounds
 public import ArkLib.OracleReduction.Salt
 public import ArkLib.OracleReduction.Security.Rewinding
 public import ArkLib.ProofSystem.BatchedFri.EndToEnd
@@ -173,6 +170,5 @@ public import ArkLib.ProofSystem.ToyProblem.Codegen
 public import ArkLib.ProofSystem.ToyProblem.ConstrainedCode
 public import ArkLib.ProofSystem.ToyProblem.Leaderboard
 public import ArkLib.ProofSystem.ToyProblem.Spec.Completeness
-public import ArkLib.Security.PermutationProgramming.Comparison
 public import ArkLib.ToMathlib.Analysis.ExponentialStaircase
 public import ArkLib.ToMathlib.Polynomial.HasseTaylor
