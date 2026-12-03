@@ -990,6 +990,11 @@ public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.Ki
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.Subdistribution
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.UniformRestriction
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.QueryBounds
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.ZeroKnowledge.Defs
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.ZeroKnowledge.Executable
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.ZeroKnowledge.OnlineView
+public import
+  ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.ZeroKnowledge.SimulationHybrids
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Sponge
 public import ArkLib.OracleReduction.Prelude
 public import ArkLib.OracleReduction.ProtocolSpec.Basic
