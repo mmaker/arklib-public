@@ -814,7 +814,7 @@ lemma squeezeStepPos_succ (p : ℕ × ℕ × ℕ) (k : ℕ) :
   have hk : p.2.2 + (k + 1) - 1 = p.2.2 + k := by omega
   rw [squeezeStepPos, ite_eq_right (Nat.succ_ne_zero k), hk]
 
-/-- Supporting definition for **[CO25, Construction 4.4]**. **The honest sponge walk's position
+/-- Supporting definition for **[CO25, Construction 4.3]**. **The honest sponge walk's position
 triple after the first `i` rounds.**
 
 Start at `(0, 0, R)` — what `DuplexSponge.start` produces — absorb the `δ` salt units, then take

@@ -5,54 +5,34 @@ This section formalizes soundness and knowledge-soundness reductions for the dup
 
 For knowledge soundness, the extractor receives both query logs and may use randomness, as in~\cite[Definition~7.1.5]{ChiesaYogev2024}. It uses its own private randomness and receives neither the sampled public-oracle state nor access to the malicious prover. The result covers non-rewinding extraction; the paper's general rewinding case and extraction-time bound are not formalized. \Cref{def:dsfs_nonrewinding_extractor} gives the extractor. The proofs below track the transformed adversary's query budget and the resulting security error.
 
-\begin{lemma}[Simplified main lemma]
-  \label{lem:dsfs_main_lemma_simplified}
-  Use the finite-space, codec, injective salt-encoding and nondegenerate-round assumptions of \Cref{lem:dsfs_main_lemma}. Write \(\DSFSSymbol_{\NARGMaliciousProver}\) and \(\mathsf{BasicFS}_{\NARGMaliciousProver}\) for the experiments defined in \Cref{lem:dsfs_main_lemma}: the DSFS experiment runs \(\NARGMaliciousProver\), and the basic-FS experiment runs the transformed prover \(\NARGMaliciousProver_{\mathrm{std}}:=\DSFSProverTransform(\NARGMaliciousProver)\). If \(\NARGMaliciousProver\) makes at most \(\PublicOracleQueryBound\) queries in total to \(\SpongeOracles\), then
-  \begin{equation*}
-    \begin{aligned}
-    \StatisticalDistance{\DSFSSymbol_{\NARGMaliciousProver}}{\mathsf{BasicFS}_{\NARGMaliciousProver}}
-      &\leq\eta_{\star}^{\mathrm{total}}(\PublicOracleQueryBound,L)\\
-      &=\frac{3(\PublicOracleQueryBound+L+1)^2}{|\Alphabet|^{\SpongeCapacity}}
-        +\DSFSCodecSoundnessBound(\PublicOracleQueryBound).
-    \end{aligned}
-  \end{equation*}
-  Here \(L\) is the salt-inclusive rate-block budget of \Cref{def:dsfs_query_error}, and \(\DSFSCodecBias{i}\) is the codec decoding bias at verifier-message position \(i\). This is the combined-budget main-lemma error of \Cref{lem:dsfs_error_envelope}.
-  \uses{lem:dsfs_main_lemma, def:dsfs_d2salgo, def:dsfs_nondegenerate_rounds, def:counted_queries, def:dsfs_query_error, lem:dsfs_error_envelope}
-  \lean{DuplexSpongeFS.KeyLemma.discreteTVDist_dsfs_canonicalFS_le_of_total_query_budget}
-  \leanok
-\end{lemma}
-
-\begin{proof}
-\uses{lem:dsfs_main_lemma, claim:dsfs_main_hyb0_hyb1, claim:dsfs_main_hyb1_hyb2, claim:dsfs_main_hyb2_hyb3, claim:dsfs_main_hyb3_hyb4}
-  Apply the triangle inequality to the same four hybrids as in \Cref{lem:dsfs_main_lemma}. For the combined-budget formulation, carry \(\PublicOracleQueryBound\) through each hybrid estimate: the prover and verifier together make at most \(\PublicOracleQueryBound+L+1\) counted calls. The three nonzero hops contribute the same quadratic term, and the codec cost is at most \(\DSFSCodecSoundnessBound(\PublicOracleQueryBound)\). This uses the combined-budget versions of the hybrid bounds, not a substitution of \((\PublicOracleQueryBound,\PublicOracleQueryBound,\PublicOracleQueryBound)\) into the separate-budget estimate.
-  \leanok
-\end{proof}
-
-The final theorems use this distance estimate together with the independent query bound of \Cref{lem:dsfs_d2salgo_query_complexity}: each permutation query is counted in \(\PublicOracleQueryBound\), so the transformed prover makes at most \(\PublicOracleQueryBound\) verifier-message queries. To apply canonical Fiat--Shamir security, extend \(\DSFSProverTransform\) to return an output even on abort: in that case, return a fixed default input statement and NARG string, using the encoded default DSFS salt. This adds no queries and retains the preceding oracle state and query log. The hybrids themselves still halt on a prover abort.
+The final theorems use the single-budget distance estimate of \Cref{lem:dsfs_main_lemma_simplified} together with the independent query bound of \Cref{lem:dsfs_d2salgo_query_complexity}: each permutation query is counted in \(\PublicOracleQueryBound\), so the transformed prover makes at most \(\PublicOracleQueryBound\) verifier-message queries. To apply canonical Fiat--Shamir security, extend \(\DSFSProverTransform\) to return an output even on abort: in that case, return a fixed default input statement and NARG string, using the encoded default DSFS salt. This adds no queries and retains the preceding oracle state and query log. The hybrids themselves still halt on a prover abort.
 
 \subsection{DSFS soundness}
 
-The soundness and knowledge-soundness theorems fix the protocol, codec, sponge parameters, ambient handler, and language or relation. They bound the corresponding adaptive NARG experiments with the ideal duplex-sponge oracle distribution. The codec-decoding bias is supplied as explicit evidence, separate from the codec.
+Fix a single verifier \(\IPVerifier\) and a stateless handler for its ambient oracle in both
+the state-restoration and DSFS experiments. Their failure events range over the entire
+statement space, with no statement-size test. We give the decision-verifier case below.
+In the general Lean theorems, acceptance means that the verifier output belongs to a fixed output language. They bound the corresponding adaptive NARG experiments with the ideal duplex-sponge oracle distribution. The codec-decoding bias is supplied as explicit evidence, separate from the codec.
 
 \begin{theorem}[DSFS soundness]
   \label{thm:duplex_sponge_fiat_shamir_soundness}
   As in~\cite[Theorem~6.1]{CO25}, let \(\IPSymbol=(\IPProver,\IPVerifier)\) be an ordinary public-coin IP for a relation \(\Relation\subseteq\InstanceSpace\times\WitnessSpace\), where \(\InstanceSpace\) and \(\WitnessSpace\) are the statement and witness spaces. The verifier accepts or rejects. Let \(\DSFSCodec\) be a codec over a sponge alphabet \(\Alphabet\), and let \(\SpongeRate>0\), \(\SpongeCapacity\), and \(\SaltLength\) be the rate, capacity, and salt length. Set \(\NARGSymbol\defeq\DSFSSymbol[\IPSymbol,\DSFSCodec,\SaltLength]\) in the ideal-permutation oracle model (\Cref{constr:dsfs_transformation}). Assume finite nonempty statement, message, alphabet and salt spaces, and nondegenerate rounds (\Cref{def:dsfs_nondegenerate_rounds}). Let \(\DSFSSaltEncoding:\Alphabet^{\SaltLength}\hookrightarrow \SaltType\) be an injective encoding of the salt.
 
-  For any query budget \(\PublicOracleQueryBound\in\mathbb N\), if \(\IPVerifier\) has state-restoration soundness error \(\IPSRSoundnessError(\PublicOracleQueryBound)\) (\Cref{def:ip_state_restoration_soundness}), then the DSFS adaptive soundness experiment has error \(\NARGSoundnessError(\PublicOracleQueryBound)\) (\Cref{def:narg_adaptive_soundness}) satisfying
+  For any query budget \(\PublicOracleQueryBound\in\mathbb N\), if the fixed verifier \(\IPVerifier\) has state-restoration soundness error at most \(\IPSRSoundnessError(\PublicOracleQueryBound)\) for the full input language \(\RelationLanguage{\Relation}\) in the game of \Cref{def:ip_state_restoration_game}, then the DSFS adaptive soundness experiment has error \(\NARGSoundnessError(\PublicOracleQueryBound)\) (\Cref{def:narg_adaptive_soundness}) satisfying
   \begin{equation*}
     \NARGSoundnessError(\PublicOracleQueryBound)
       \leq\IPSRSoundnessError(\PublicOracleQueryBound)
       +\frac{3(\PublicOracleQueryBound+L+1)^2}{|\Alphabet|^{\SpongeCapacity}}
       +\DSFSCodecSoundnessBound(\PublicOracleQueryBound).
   \end{equation*}
-  The SR premise uses the original verifier \(\IPVerifier\) and language \(\RelationLanguage{\Relation}\), in the single-salt game with salt space \(\SaltType\), against provers with private randomness making at most \(\PublicOracleQueryBound\) verifier-message moves. Both experiments use acceptance as their verifier event. In the DSFS experiment, \(\PublicOracleQueryBound\) counts only the malicious argument prover's queries to \(\SpongeOracles\); private samples are uncounted. The added error is \(\eta_{\star}^{\mathrm{total}}(\PublicOracleQueryBound,L)\) from \Cref{lem:dsfs_error_envelope}. \(\DSFSCodecBias{i}\) is the codec decoding bias at verifier position \(i\), and \(\DSFSCodecSoundnessBound\) denotes their contribution from \Cref{def:dsfs_main_lemma_bounds}. The rate-block budget is \(L=\lceil\SaltLength/\SpongeRate\rceil+\SpongeProverMessageBlockCount+\SpongeVerifierMessageBlockCount\), where \(\SpongeProverMessageBlockCount,\SpongeVerifierMessageBlockCount\) sum the separately rounded rate-block lengths of the encoded prover and verifier messages (\Cref{def:dsfs_query_error}). The quadratic term accounts for collisions, and the other terms for codec decoding bias.
+  The SR premise quantifies over provers with private randomness making at most \(\PublicOracleQueryBound\) verifier-message moves in the single-salt game with salt space \(\SaltType\). Both experiments use acceptance as their verifier event. In the DSFS experiment, \(\PublicOracleQueryBound\) counts only the malicious argument prover's queries to \(\SpongeOracles\); private samples are uncounted. The added error is \(\eta_{\star}^{\mathrm{total}}(\PublicOracleQueryBound,L)\) from \Cref{lem:dsfs_error_envelope}. \(\DSFSCodecBias{i}\) is the codec decoding bias at verifier position \(i\), and \(\DSFSCodecSoundnessBound\) denotes their contribution from \Cref{def:dsfs_main_lemma_bounds}. The rate-block budget is \(L=\lceil\SaltLength/\SpongeRate\rceil+\SpongeProverMessageBlockCount+\SpongeVerifierMessageBlockCount\), where \(\SpongeProverMessageBlockCount,\SpongeVerifierMessageBlockCount\) sum the separately rounded rate-block lengths of the encoded prover and verifier messages (\Cref{def:dsfs_query_error}). The quadratic term accounts for collisions, and the other terms for codec decoding bias.
 
   In the state-restoration game, a move chooses \(i\), \(\Instance\), a salt \(\check\SaltString\in\SaltType\), and a prover-message prefix, and receives
   \begin{equation*}
     \IPVerifierMessage_i=\OracleFunction_i\bigl(\Instance,\check\SaltString,\IPProverMessage_1,\ldots,\IPProverMessage_{m_i}\bigr),
   \end{equation*}
   where \(m_i\) counts the prover messages preceding verifier message \(i\), and the \(\OracleFunction_i\) are independent random oracles. Final transcript reconstruction uses the chosen \(\check\SaltString\) at every verifier position. These are the basic-FS query keys used by the reduction, with \(\check\SaltString=\DSFSSaltEncoding(\SaltString)\). The SR prover chooses the salt, with no uniformity requirement. The salt belongs to the query context; the IP verifier receives \(\Instance,\IPProverMessages,\IPVerifierMessages\).
-  \uses{def:dsfs_nondegenerate_rounds, constr:dsfs_transformation, def:ip_state_restoration_soundness, def:narg_adaptive_soundness, def:dsfs_query_error, lem:dsfs_error_envelope}
+  \uses{def:dsfs_nondegenerate_rounds, constr:dsfs_transformation, def:ip_state_restoration_game, def:narg_adaptive_soundness, def:dsfs_query_error, lem:dsfs_error_envelope}
   \leanok
   \lean{DuplexSpongeFS.duplex_sponge_fiat_shamir_soundness}
 \end{theorem}
@@ -104,19 +84,19 @@ The soundness and knowledge-soundness theorems fix the protocol, codec, sponge p
   \label{thm:duplex_sponge_fiat_shamir_knowledge_soundness}
   Following the non-rewinding case of~\cite[Theorem~6.2]{CO25}, let \(\IPSymbol=(\IPProver,\IPVerifier)\) be an ordinary public-coin IP for a relation \(\Relation\subseteq\InstanceSpace\times\WitnessSpace\), where \(\InstanceSpace\) and \(\WitnessSpace\) are the statement and witness spaces. The verifier accepts or rejects. Let \(\DSFSCodec\) be a codec over a sponge alphabet \(\Alphabet\), and let \(\SpongeRate>0\), \(\SpongeCapacity\), and \(\SaltLength\) be the rate, capacity, and salt length. Set \(\NARGSymbol\defeq\DSFSSymbol[\IPSymbol,\DSFSCodec,\SaltLength]\) in the ideal-permutation oracle model (\Cref{constr:dsfs_transformation}). Assume finite nonempty statement, message, alphabet and salt spaces, and nondegenerate rounds (\Cref{def:dsfs_nondegenerate_rounds}). Let \(\DSFSSaltEncoding:\Alphabet^{\SaltLength}\hookrightarrow \SaltType\) be an injective encoding of the salt.
 
-  If \(\IPVerifier\) has state-restoration knowledge soundness error \(\IPSRKnowledgeSoundnessError\) (\Cref{def:sr_knowledge_soundness}), then the DSFS adaptive knowledge-soundness experiment with the named extractor of \Cref{def:dsfs_nonrewinding_extractor} has error \(\NARGKnowledgeSoundnessError\) (\Cref{def:adaptive_narg_knowledge_soundness}) such that, for every query budget \(\PublicOracleQueryBound\in\mathbb N\),
+  If one state-restoration extractor for the fixed verifier \(\IPVerifier\) achieves error at most \(\IPSRKnowledgeSoundnessError(\PublicOracleQueryBound)\) for the full input relation \(\Relation\) at every budget \(\PublicOracleQueryBound\) in the game of \Cref{def:ip_state_restoration_game}, then the DSFS adaptive knowledge-soundness experiment with the named extractor of \Cref{def:dsfs_nonrewinding_extractor} has error \(\NARGKnowledgeSoundnessError\) (\Cref{def:adaptive_narg_knowledge_soundness}) such that, for every query budget \(\PublicOracleQueryBound\in\mathbb N\),
   \begin{equation*}
     \NARGKnowledgeSoundnessError(\PublicOracleQueryBound)
       \leq\IPSRKnowledgeSoundnessError(\PublicOracleQueryBound)
       +\frac{3(\PublicOracleQueryBound+L+1)^2}{|\Alphabet|^{\SpongeCapacity}}
       +\DSFSCodecSoundnessBound(\PublicOracleQueryBound).
   \end{equation*}
-  The SR premise uses the original verifier \(\IPVerifier\) and relation \(\Relation\), in the single-salt game with salt space \(\SaltType\), against provers with private randomness making at most \(\PublicOracleQueryBound\) verifier-message moves. In the DSFS experiment, \(\PublicOracleQueryBound\) counts only the malicious argument prover's queries to \(\SpongeOracles\); private samples are uncounted. The added error is \(\eta_{\star}^{\mathrm{total}}(\PublicOracleQueryBound,L)\) from \Cref{lem:dsfs_error_envelope}. \(\DSFSCodecBias{i}\) is the codec decoding bias at verifier position \(i\), and \(\DSFSCodecSoundnessBound\) denotes their contribution from \Cref{def:dsfs_main_lemma_bounds}. The rate-block budget is \(L=\lceil\SaltLength/\SpongeRate\rceil+\SpongeProverMessageBlockCount+\SpongeVerifierMessageBlockCount\), where \(\SpongeProverMessageBlockCount,\SpongeVerifierMessageBlockCount\) sum the separately rounded rate-block lengths of the encoded prover and verifier messages (\Cref{def:dsfs_query_error}). The quadratic term accounts for collisions, and the other terms for codec decoding bias.
+  The same SR extractor works for every prover with private randomness making at most \(\PublicOracleQueryBound\) verifier-message moves in the single-salt game with salt space \(\SaltType\). In the DSFS experiment, \(\PublicOracleQueryBound\) counts only the malicious argument prover's queries to \(\SpongeOracles\); private samples are uncounted. The added error is \(\eta_{\star}^{\mathrm{total}}(\PublicOracleQueryBound,L)\) from \Cref{lem:dsfs_error_envelope}. \(\DSFSCodecBias{i}\) is the codec decoding bias at verifier position \(i\), and \(\DSFSCodecSoundnessBound\) denotes their contribution from \Cref{def:dsfs_main_lemma_bounds}. The rate-block budget is \(L=\lceil\SaltLength/\SpongeRate\rceil+\SpongeProverMessageBlockCount+\SpongeVerifierMessageBlockCount\), where \(\SpongeProverMessageBlockCount,\SpongeVerifierMessageBlockCount\) sum the separately rounded rate-block lengths of the encoded prover and verifier messages (\Cref{def:dsfs_query_error}). The quadratic term accounts for collisions, and the other terms for codec decoding bias.
 
   In the state-restoration game, a move chooses \(i\), \(\Instance\), a salt \(\check\SaltString\in\SaltType\), and a prover-message prefix, and receives \(\OracleFunction_i(\Instance,\check\SaltString,\IPProverMessage_1,\ldots,\IPProverMessage_{m_i})\) from independent random oracles, where \(m_i\) counts the prover messages preceding verifier message \(i\). Final transcript reconstruction uses the chosen salt at every verifier position. These are the basic-FS query keys used by the reduction, with \(\check\SaltString=\DSFSSaltEncoding(\SaltString)\). The SR extractor receives the chosen salt separately and must find a witness for the original statement \(\Instance\); the salt is neither a statement component nor a witness.
 
   \Cref{def:dsfs_nonrewinding_extractor} builds the \(\NARGSymbol\) extractor from the basic-FS extractor supplied by the state-restoration hypothesis. The extractor may use fresh randomness and both public query logs, which exclude the prover's private samples; it cannot rewind the prover, and no running-time guarantee is asserted.
-  \uses{def:dsfs_nondegenerate_rounds, constr:dsfs_transformation, def:sr_knowledge_soundness, def:adaptive_narg_knowledge_soundness, def:dsfs_query_error, def:dsfs_nonrewinding_extractor, lem:dsfs_error_envelope}
+  \uses{def:dsfs_nondegenerate_rounds, constr:dsfs_transformation, def:ip_state_restoration_game, def:adaptive_narg_knowledge_soundness, def:dsfs_query_error, def:dsfs_nonrewinding_extractor, lem:dsfs_error_envelope}
   \leanok
   \lean{DuplexSpongeFS.duplex_sponge_fiat_shamir_knowledge_soundness_withExtractor}
 \end{theorem}
