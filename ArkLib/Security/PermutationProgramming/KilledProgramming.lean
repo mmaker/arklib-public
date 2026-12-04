@@ -5,9 +5,9 @@ Authors: Chung Thai Nguyen, Yuxi Zheng, Michele Orrù
 -/
 module
 
-public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.Subdistribution
-public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Sponge
-public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.Conditioning
+public import ArkLib.Security.PermutationProgramming.Subdistribution
+public import ArkLib.Security.PermutationProgramming.Oracle
+public import ArkLib.Security.PermutationProgramming.Conditioning
 public import VCVio.EvalDist.EvalDistEq
 public import VCVio.EvalDist.Instances.OptionT
 
@@ -25,23 +25,23 @@ outcome `none`, and successful joint outcomes retain the full completed permutat
 
 ## Main definitions
 
-* `DuplexSpongeFS.CompletenessError.KilledProgramming.Tables` stores the chronological original and
+* `OracleComp.PermutationProgramming.KilledProgramming.Tables` stores the chronological original and
   programmed edges.
-* `DuplexSpongeFS.CompletenessError.KilledProgramming.realImpl`,
-  `DuplexSpongeFS.CompletenessError.KilledProgramming.hybridImpl`, and
-  `DuplexSpongeFS.CompletenessError.KilledProgramming.killedImpl` are the three lazy handlers.
-* `DuplexSpongeFS.CompletenessError.KilledProgramming.finish` retains the source output, both
+* `OracleComp.PermutationProgramming.KilledProgramming.realImpl`,
+  `OracleComp.PermutationProgramming.KilledProgramming.hybridImpl`, and
+  `OracleComp.PermutationProgramming.KilledProgramming.killedImpl` are the three lazy handlers.
+* `OracleComp.PermutationProgramming.KilledProgramming.finish` retains the source output, both
   tables, and the completed permutation.
-* `DuplexSpongeFS.CompletenessError.KilledMass.Good` requires a compatible original table and fresh,
-  mutually distinct programmed endpoints.
+* `OracleComp.PermutationProgramming.KilledMass.Good` requires a compatible original table and
+  fresh, mutually distinct programmed endpoints.
 
 ## Main results
 
-* `DuplexSpongeFS.CompletenessError.KilledProgramming.tvDist_finish_withAux_le_killed_mass` bounds
+* `OracleComp.PermutationProgramming.KilledProgramming.tvDist_finish_withAux_le_killed_mass` bounds
   the joint run-law distance by the probability of failure in the restricted hybrid.
-* `DuplexSpongeFS.CompletenessError.KilledMass.tvDist_finishWithAux_le_bad` bounds the same distance
-  by the probability of a bad table when the unrestricted hybrid prefix returns with probability
-  one.
+* `OracleComp.PermutationProgramming.KilledMass.tvDist_finishWithAux_le_bad` bounds the same
+  distance by the probability of a bad table when the unrestricted hybrid prefix returns with
+  probability one.
 The ideal real, hybrid, and killed handlers use classical finite conditional samplers and
 compatibility predicates. The table append and query classification operations remain computable.
 
@@ -55,7 +55,7 @@ section
 
 open OracleComp OracleSpec MeasureTheory
 
-namespace DuplexSpongeFS.CompletenessError.KilledProgramming
+namespace OracleComp.PermutationProgramming.KilledProgramming
 
 open PermutationConditioning DualTable AnswerDomination Subdistribution
 
@@ -314,7 +314,7 @@ theorem tvDist_finish_withAux_le_killed_mass {ι β : Type} {aux : OracleSpec ι
       · intro p z'
         exact le_rfl
 
-end DuplexSpongeFS.CompletenessError.KilledProgramming
+end OracleComp.PermutationProgramming.KilledProgramming
 
 end
 
@@ -324,7 +324,7 @@ section
 
 open OracleComp OracleSpec MeasureTheory
 
-namespace DuplexSpongeFS.CompletenessError.KilledMass
+namespace OracleComp.PermutationProgramming.KilledMass
 
 open PermutationConditioning DualTable Subdistribution KilledProgramming
 
@@ -453,7 +453,8 @@ theorem finish_eq_of_good_run {ι β : Type} {oSpec : OracleSpec ι}
     simp only [failure_bind, OptionT.evalDist_failure, FunLike.coe_zero, Pi.zero_apply, mul_zero]
 
 omit [SampleableType α] in
-/-- For any total prefix, discarding bad completions loses exactly its bad-event mass. -/
+/-- For a total prefix ending in tables `T_final`, completing only good tables gives
+`Pr[completed outcome = none] = Pr[¬Good(T_final)]`. -/
 theorem probFailure_finish_killedCompletion {ι β : Type} {oSpec : OracleSpec ι}
     (impl : QueryImpl oSpec (StateT (Tables α) (OptionT ProbComp))) (oa : OracleComp oSpec β)
     (t : Tables α) (htotal : Pr{let _ ← (simulateQ impl oa).run t}[True] = 1) :
@@ -524,6 +525,6 @@ theorem tvDist_finishWithAux_le_bad {ι β : Type} {aux : OracleSpec ι}
       rw [(evalDistEq_iff_evalDist_eq.mpr heq).prEvent_eq,
         probFailure_finish_killedCompletion _ oa t htotal]
 
-end DuplexSpongeFS.CompletenessError.KilledMass
+end OracleComp.PermutationProgramming.KilledMass
 
 end

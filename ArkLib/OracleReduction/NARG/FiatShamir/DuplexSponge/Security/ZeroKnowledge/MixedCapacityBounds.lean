@@ -11,10 +11,10 @@ public import VCVio.EvalDist.EvalDistEq
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.CapacityBounds
 public import
   ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.ZeroKnowledge.SaltForest
-public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.Adaptive
+public import ArkLib.Security.PermutationProgramming.FreshAnswers
 public import VCVio.OracleComp.QueryTracking.QueryBound
 public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
-public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.KilledProgramming
+public import ArkLib.Security.PermutationProgramming.KilledProgramming
 
 /-!
 # Capacity-hit budget for the actual mixed hybrid oracle
@@ -40,9 +40,10 @@ open OracleSpec OracleComp MeasureTheory
 namespace DuplexSpongeFS.ZeroKnowledge.MixedCapacityBounds
 
 open PermutationConditioning RandomPermutation CapacityExposure SaltForest
-open CompletenessError.CapacityBounds
+open DuplexSpongeFS.CapacityBounds (probEvent_uniform_capacity_eq
+  probEvent_uniformUnusedOutputs_capacity_le probEvent_uniformUnusedInputs_capacity_le)
 open AnswerDomination
-open CompletenessError.KilledProgramming
+open OracleComp.PermutationProgramming.KilledProgramming
 
 variable {State Rate Capacity : Type} [Fintype State] [DecidableEq State] [SampleableType State]
 

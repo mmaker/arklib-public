@@ -38,7 +38,7 @@ open OracleComp OracleSpec ProtocolSpec
 namespace DuplexSpongeFS.ZeroKnowledge.ActualHybrid
 
 open ProgrammingEndpoints
-open CompletenessError.KilledProgramming
+open OracleComp.PermutationProgramming.KilledProgramming
 
 section Generic
 
@@ -327,7 +327,7 @@ open OracleComp OracleSpec ProgrammingEndpoints
 theorem eagerHybridWithAux_output {α ι : Type} [Finite α] [DecidableEq α]
     [SampleableType α] [SampleableType (Equiv.Perm α)] {aux : OracleSpec ι}
     (impl : QueryImpl aux ProbComp) {A : Type}
-    (oa : OracleComp (aux + CompletenessError.KilledProgramming.source α) A) :
+    (oa : OracleComp (aux + OracleComp.PermutationProgramming.KilledProgramming.source α) A) :
     (fun z => z.1.1) <$> eagerHybridWithAux impl oa =
       (do
         let p ← $ᵗ (Equiv.Perm α)

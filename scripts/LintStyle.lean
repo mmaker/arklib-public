@@ -105,10 +105,45 @@ private def formatViolation (github : Bool) (path : FilePath) (v : Violation) : 
 private def modulePath (name : Name) : FilePath :=
   mkFilePath (name.components.map (·.toString)) |>.addExtension "lean"
 
+/-- Follow public ArkLib imports so generated re-export chunks cannot hide source files. -/
+private def publicArkLibImports (path : FilePath) (content : String) : IO (Array Name) := do
+  let header ← Lean.parseImports' content path.toString
+  return header.imports.filterMap fun imp =>
+    if imp.isExported && imp.module.getRoot == `ArkLib then some imp.module else none
+
+private def importClosure (readImports : Name → IO (Array Name))
+    (roots : Array Name) : IO (Array Name) := do
+  let mut pending := roots
+  let mut visited : Std.HashSet Name := {}
+  let mut result := #[]
+  let mut index := 0
+  while index < pending.size do
+    let name := pending[index]!
+    index := index + 1
+    unless visited.contains name do
+      visited := visited.insert name
+      result := result.push name
+      pending := pending ++ (← readImports name)
+  return result
+
+private def runImportClosureSelfTest : IO Unit := do
+  let roots ← publicArkLibImports "ArkLib.lean"
+    "module\npublic import ArkLib.A\nimport ArkLib.Private\npublic import Mathlib.Other\n"
+  unless roots == #[`ArkLib.A] do
+    throw <| IO.userError "lint-style self-test failed: only public ArkLib imports form scope"
+  let closure ← importClosure (fun name => pure <|
+    if name == `ArkLib.A then #[`ArkLib.B, `ArkLib.C]
+    else if name == `ArkLib.B then #[`ArkLib.C]
+    else #[`ArkLib.A]) roots
+  unless closure == #[`ArkLib.A, `ArkLib.B, `ArkLib.C] do
+    throw <| IO.userError "lint-style self-test failed: transitive scope must deduplicate and terminate"
+
 private def arkLibPaths : IO (Array FilePath) := do
   let umbrella : FilePath := "ArkLib.lean"
-  let header ← Lean.parseImports' (← IO.FS.readFile umbrella) umbrella.toString
-  let modules := header.imports.map (·.module) |>.filter (·.getRoot == `ArkLib)
+  let roots ← publicArkLibImports umbrella (← IO.FS.readFile umbrella)
+  let modules ← importClosure (fun name => do
+    let path := modulePath name
+    publicArkLibImports path (← IO.FS.readFile path)) roots
   if modules.isEmpty then
     throw <| IO.userError "lint-style: ArkLib.lean yielded no ArkLib modules"
   let modulePaths := modules.map modulePath
@@ -159,6 +194,7 @@ private def repositoryHygiene (github : Bool) : IO Nat := do
 private def lintRepository (config : Config) : IO UInt32 := do
   runSelfTests
   runImportPositionSelfTest
+  runImportClosureSelfTest
   runCommentDeclarationFixtureTests
   if config.selfTestOnly then
     IO.println "lint-style self-tests passed"

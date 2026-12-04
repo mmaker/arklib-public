@@ -11,15 +11,6 @@ For salt size \(\delta\), let
 argument for \(\mathcal R\) in that oracle model from
 \Cref{constr:dsfs_transformation}. Write \(k\) for the number of verifier messages.
 
-\begin{definition}[Nondegenerate rounds]
-  \label{def:dsfs_nondegenerate_rounds}
-  A protocol has nondegenerate rounds when its schedule alternates strictly, contains both
-  prover and verifier messages, and has positive encoded lengths. Either party may send the
-  first or last message.
-  \lean{DuplexSpongeFS.NondegenerateRounds}
-  \leanok
-\end{definition}
-
 \begin{theorem}[{\cite[Theorem~7.1]{CO25}, revised manuscript}]
   \label{thm:dsfs_zk_paper}
   If \(\mathsf{IP}\) has honest-verifier zero-knowledge error \(z_{\mathrm{IP}}\)
@@ -51,7 +42,7 @@ full-salt and honest-phase estimates.
   Run the honest-verifier simulator on \(x\) and sample a fresh salt.
   Sample a uniform decoder preimage of each simulated verifier message.
   Return the salt, the simulated prover messages, and the permutation
-  program that makes the sponge squeeze the sampled preimages.
+  program of the edges requested by those squeezes. On the good event the installed permutation realizes every requested edge. A later update may overwrite an earlier edge on a collision.
   \lean{DuplexSpongeFS.ZeroKnowledge.dsfsZKSimulator}
   \uses{def:hvzk, def:dsfs_codec, constr:dsfs_duplex_sponge}
   \leanok

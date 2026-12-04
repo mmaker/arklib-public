@@ -9,7 +9,7 @@ public import
   ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.ZeroKnowledge.SaltForest
 public import
   ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.ZeroKnowledge.SaltAbsorption
-public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.Conditioning
+public import ArkLib.Security.PermutationProgramming.Conditioning
 
 /-!
 # Capacity invariants for the normal/programming schedule

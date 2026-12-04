@@ -23,6 +23,8 @@ reference Hybrid 0. `proof_realExp_evalDist` relates it to the canonical prover.
 
 @[expose] public section
 
+open OracleComp.PermutationProgramming
+
 noncomputable section
 
 open OracleComp OracleSpec ProtocolSpec
@@ -38,7 +40,7 @@ abbrev auxiliary (StmtIn U : Type) [SpongeUnit U] [SpongeSize U] :=
 
 /-- Oracle layout consumed by the generic adaptive programming theorem. -/
 abbrev source (StmtIn U : Type) [SpongeUnit U] [SpongeSize U] :=
-  auxiliary StmtIn U + CompletenessError.KilledProgramming.source (CanonicalSpongeState U)
+  auxiliary StmtIn U + KilledProgramming.source (CanonicalSpongeState U)
 
 /-- Explicitly reindex the tagged oracle without changing any answers. -/
 def reindex : QueryImpl (TaggedExecution.spec StmtIn U) (OracleComp (source StmtIn U)) where

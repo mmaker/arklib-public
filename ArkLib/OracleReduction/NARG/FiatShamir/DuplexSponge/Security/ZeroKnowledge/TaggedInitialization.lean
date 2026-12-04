@@ -27,7 +27,7 @@ open OracleComp OracleSpec ProtocolSpec
 namespace DuplexSpongeFS.ZeroKnowledge.TaggedInitialization
 
 open TaggedFreshness CanonicalSpongeState
-open CompletenessError.KilledProgramming
+open OracleComp.PermutationProgramming.KilledProgramming
 
 variable {n : ℕ} {pSpec : ProtocolSpec n} {StmtIn WitIn StmtOut WitOut U : Type}
   [SpongeUnit U] [SpongeSize U] [Codec pSpec U]

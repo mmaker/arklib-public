@@ -20,7 +20,7 @@ noncomputable section
 open OracleComp OracleSpec ProtocolSpec
 namespace DuplexSpongeFS.ZeroKnowledge.HonestPhase
 open PermutationConditioning ProgrammingEndpoints MixedCapacityBounds
-open CompletenessError.KilledProgramming
+open OracleComp.PermutationProgramming.KilledProgramming
 open HybridBadProbability
 
 variable {n : ℕ} {pSpec : ProtocolSpec n} {StmtIn WitIn StmtOut WitOut Output U : Type}
@@ -91,7 +91,7 @@ theorem prEvent_eager_bad_le {admissible : StmtIn → WitIn → Prop} (δ : ℕ)
     (hPrefix : IsQueryBoundP adversary.choose
       (fun q => TaggedGame.publicPermutationQuery q = true) prefixBudget) :
     Pr{let z ← eagerHybridWithAux (TaggedGame.auxiliaryImpl hashTable)
-        (TaggedGame.core δ P adversary)}[¬CompletenessError.KilledMass.Good z.1.2] ≤
+        (TaggedGame.core δ P adversary)}[¬OracleComp.PermutationProgramming.KilledMass.Good z.1.2] ≤
       min 1 ((prefixBudget : ENNReal) / (Fintype.card U : ENNReal) ^ (min δ (SpongeSize.R U)) +
         (honestBudget (pSpec := pSpec) (U := U) δ *
           (2 * prefixBudget + honestBudget (pSpec := pSpec) (U := U) δ) : ℕ) /

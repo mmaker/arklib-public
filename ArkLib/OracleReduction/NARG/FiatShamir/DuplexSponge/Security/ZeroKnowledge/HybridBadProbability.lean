@@ -30,6 +30,8 @@ monitor covers internal collisions.
 
 @[expose] public section
 
+open OracleComp.PermutationProgramming
+
 noncomputable section
 
 open OracleComp OracleSpec ProtocolSpec
@@ -37,7 +39,7 @@ open OracleComp OracleSpec ProtocolSpec
 namespace DuplexSpongeFS.ZeroKnowledge.HybridBadProbability
 
 open PermutationConditioning ProgrammingEndpoints MixedCapacityBounds
-open CompletenessError.KilledProgramming
+open KilledProgramming
 
 section Generic
 
@@ -310,7 +312,7 @@ theorem monitoredHonest_good_of_no_salt
     (hRun : z ∈ support (monitoredHonest hashTable δ P stmt wit t b))
     (hFalse : z.2.2 = false)
     (hNoSalt : ¬SaltEventProbability.OutputSaltHit t.original (hashTable stmt) j.1.castSucc z.1) :
-    CompletenessError.KilledMass.Good z.2.1 := by
+    KilledMass.Good z.2.1 := by
   rw [monitoredHonest, honestSource, TaggedFreshness.simulateQ_reindex_monitor] at hRun
   obtain ⟨final, hLoop, hMessages, hTables⟩ :=
     TaggedInitialization.support_prover_fixed_hash δ P hashTable stmt wit t b z hRun
@@ -374,9 +376,9 @@ private theorem round_no_special (P : Prover unifSpec StmtIn WitIn StmtOut WitOu
         (fun q hq => by
           rcases q with q | ((q | q) | q) <;>
             simp_all only [specialQuery, TaggedBounds.permutationQuery, Bool.false_eq_true])
-      simpa only [hzero] using TaggedBounds.special_bound (StmtIn := StmtIn)
-        (state.2.1.squeeze (verifierMessageSize ⟨i, hdir⟩))
-        (DuplexSponge.squeeze_isTotalQueryBound state.2.1 (verifierMessageSize ⟨i, hdir⟩))
+      rw [hzero]
+      exact TaggedBounds.special_bound (StmtIn := StmtIn) (state.2.1.squeeze 0)
+        (DuplexSponge.isTotalQueryBound_squeeze state.2.1 0)
 
 /-- Zero-length verifier message rounds make no special calls, including consecutive verifier
 message rounds. Salt and all prover-message absorptions remain normal calls. -/
@@ -497,12 +499,12 @@ theorem prEvent_eager_bad_eq_splitWithFlag {admissible : StmtIn → WitIn → Pr
       (DSFSTypedNARGString (pSpec := pSpec) (U := U) δ) Output admissible)
     (hashTable : QueryImpl (StmtIn →ₒ Vector U (SpongeSize.C U)) Id) :
     Pr{let z ← eagerHybridWithAux (TaggedGame.auxiliaryImpl hashTable)
-        (TaggedGame.core δ P adversary)}[¬CompletenessError.KilledMass.Good z.1.2] =
+        (TaggedGame.core δ P adversary)}[¬KilledMass.Good z.1.2] =
       Pr{let z ← splitCoreWithFlag incoming δ P adversary hashTable}[
-        ¬CompletenessError.KilledMass.Good z.2.2.1] := by
+        ¬KilledMass.Good z.2.2.1] := by
   rw [EagerProgramming.probEvent_eagerHybridWithAux
     (TaggedGame.auxiliaryImpl hashTable) (TaggedGame.core δ P adversary)
-    (fun z => ¬CompletenessError.KilledMass.Good z.2)]
+    (fun z => ¬KilledMass.Good z.2)]
   unfold splitCoreWithFlag TaggedGame.core
   simp only [simulateQ_bind, simulateQ_pure, StateT.run_bind, StateT.run_pure]
   have hPrefix := map_forget_monitoredWithAux CanonicalSpongeState.capacitySegment
@@ -517,13 +519,13 @@ theorem prEvent_eager_bad_eq_splitWithFlag {admissible : StmtIn → WitIn → Pr
       hybridImpl) (honestSource δ P snap.1.1.1.1 snap.1.1.1.2)).run snap.2.1)
     (fun snap => monitoredHonest hashTable δ P snap.1.1.1.1 snap.1.1.1.2
       snap.2.1 (incoming snap.2.2))
-    (fun _ z => ¬CompletenessError.KilledMass.Good z.2)
-    (fun _ z => ¬CompletenessError.KilledMass.Good z.2.1) ?_
+    (fun _ z => ¬KilledMass.Good z.2)
+    (fun _ z => ¬KilledMass.Good z.2.1) ?_
   intro snap
   have hHonest := map_forget_monitoredWithAux CanonicalSpongeState.capacitySegment
     ⟨fun q => liftM (TaggedGame.auxiliaryImpl hashTable q)⟩
     (honestSource δ P snap.1.1.1.1 snap.1.1.1.2) snap.2.1 (incoming snap.2.2)
-  have h := congrArg (fun d => Pr{let z ← d}[¬CompletenessError.KilledMass.Good z.2]) hHonest
+  have h := congrArg (fun d => Pr{let z ← d}[¬KilledMass.Good z.2]) hHonest
   simpa only [prEvent_map, monitoredHonest, honestSource] using h.symm
 
 /-- Carrying the prefix flag recovers the existing full-core capacity monitor. -/
@@ -572,10 +574,10 @@ theorem prEvent_eager_bad_eq_zero_of_all_zero {admissible : StmtIn → WitIn →
     (hashTable : QueryImpl (StmtIn →ₒ Vector U (SpongeSize.C U)) Id)
     (hzero : ∀ j : pSpec.ChallengeIdx, verifierMessageSize j = 0) :
     Pr{let z ← eagerHybridWithAux (TaggedGame.auxiliaryImpl hashTable)
-        (TaggedGame.core δ P adversary)}[¬CompletenessError.KilledMass.Good z.1.2] = 0 := by
+        (TaggedGame.core δ P adversary)}[¬KilledMass.Good z.1.2] = 0 := by
   rw [EagerProgramming.probEvent_eagerHybridWithAux
     (TaggedGame.auxiliaryImpl hashTable) (TaggedGame.core δ P adversary)
-    (fun z => ¬CompletenessError.KilledMass.Good z.2)]
+    (fun z => ¬KilledMass.Good z.2)]
   refine le_antisymm ((prEvent_mono_of_support _ _ (fun _ => False) fun z hz hbad => ?_).trans
     (prEvent_false _).le) zero_le
   have ht : Nonempty (Extensions (emptyTables (α := CanonicalSpongeState U)).original) :=
@@ -603,7 +605,7 @@ theorem splitCoreWithFlag_bad_implies_union {admissible : StmtIn → WitIn → P
     {prefixBudget : ℕ} (hPrefix : IsQueryBoundP adversary.choose
       (fun q => TaggedGame.publicPermutationQuery q = true) prefixBudget)
     (z) (hz : z ∈ support (splitCoreWithFlag incoming δ P adversary hashTable))
-    (hBad : ¬CompletenessError.KilledMass.Good z.2.2.1) :
+    (hBad : ¬KilledMass.Good z.2.2.1) :
     z.2.2.2 = true ∨ (incoming z.1.2.2 = false ∧
       SaltEventProbability.OutputSaltHit z.1.2.1.original (hashTable z.1.1.1.1.1)
         j.1.castSucc z.2.1) := by
@@ -643,7 +645,7 @@ theorem prEvent_eager_bad_le_of_split_bounds
         incoming z.1.2.2 = false ∧ SaltEventProbability.OutputSaltHit z.1.2.1.original
           (hashTable z.1.1.1.1.1) j.1.castSucc z.2.1] ≤ replayError) :
     Pr{let z ← eagerHybridWithAux (TaggedGame.auxiliaryImpl hashTable)
-        (TaggedGame.core δ P adversary)}[¬CompletenessError.KilledMass.Good z.1.2] ≤
+        (TaggedGame.core δ P adversary)}[¬KilledMass.Good z.1.2] ≤
       min 1 (replayError + capacityError) := by
   rcases firstPositiveVerifierMessage_or_zero (pSpec := pSpec) (U := U) with ⟨j, hj⟩ | hzero
   · rw [prEvent_eager_bad_eq_splitWithFlag incoming]
@@ -681,7 +683,7 @@ theorem prEvent_eager_bad_le_of_conditional_replay
           SaltEventProbability.OutputSaltHit snap.2.1.original (hashTable snap.1.1.1.1)
             j.1.castSucc result] ≤ replayError) :
     Pr{let z ← eagerHybridWithAux (TaggedGame.auxiliaryImpl hashTable)
-        (TaggedGame.core δ P adversary)}[¬CompletenessError.KilledMass.Good z.1.2] ≤
+        (TaggedGame.core δ P adversary)}[¬KilledMass.Good z.1.2] ≤
       min 1 (replayError + capacityError) := by
   classical
   apply prEvent_eager_bad_le_of_split_bounds incoming δ P adversary hashTable hPrefix
@@ -715,7 +717,7 @@ theorem prEvent_eager_bad_le {admissible : StmtIn → WitIn → Prop} (δ : ℕ)
     (hPrefix : IsQueryBoundP adversary.choose
       (fun q => TaggedGame.publicPermutationQuery q = true) prefixBudget) :
     Pr{let z ← eagerHybridWithAux (TaggedGame.auxiliaryImpl hashTable)
-        (TaggedGame.core δ P adversary)}[¬CompletenessError.KilledMass.Good z.1.2] ≤
+        (TaggedGame.core δ P adversary)}[¬KilledMass.Good z.1.2] ≤
       min 1 ((prefixBudget : ENNReal) / (Fintype.card U : ENNReal) ^ δ +
         ((TaggedCapacity.budget (pSpec := pSpec) (U := U) prefixBudget δ) ^ 2 : ℕ) /
           (Fintype.card U : ENNReal) ^ (SpongeSize.C U)) := by

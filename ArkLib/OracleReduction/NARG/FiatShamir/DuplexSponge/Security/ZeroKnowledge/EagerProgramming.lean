@@ -9,7 +9,7 @@ public import VCVio.EvalDist.EvalDistEq
 
 public import
   ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.ZeroKnowledge.ProgrammingEndpoints
-public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.KilledProgramming
+public import ArkLib.Security.PermutationProgramming.KilledProgramming
 public import VCVio.OracleComp.EvalDist.DiscreteTVDistBind
 
 /-!
@@ -39,8 +39,8 @@ open OracleComp OracleSpec MeasureTheory
 namespace DuplexSpongeFS.ZeroKnowledge.EagerProgramming
 
 open PermutationConditioning ProgrammingEndpoints
-open CompletenessError.KilledProgramming
-open CompletenessError.KilledMass
+open OracleComp.PermutationProgramming.KilledProgramming
+open OracleComp.PermutationProgramming.KilledMass
 
 /-- A total joint completion cannot change an event of its retained original output.
 Totality of the completion kernel is needed only on the support of the original draw. -/

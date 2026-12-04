@@ -9,7 +9,7 @@ public import
   ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.ZeroKnowledge.SaltAvoidance
 public import
   ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.ZeroKnowledge.MixedCapacityBounds
-public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.KilledProgramming
+public import ArkLib.Security.PermutationProgramming.KilledProgramming
 public import
   ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.ZeroKnowledge.TaggedGame
 
@@ -30,7 +30,7 @@ open OracleComp OracleSpec
 namespace DuplexSpongeFS.ZeroKnowledge.TaggedFreshness
 
 open PermutationConditioning MixedCapacityBounds ProgrammingFreshness
-open CompletenessError.KilledProgramming
+open OracleComp.PermutationProgramming.KilledProgramming
 open CapacityExposure SaltForest CanonicalSpongeState
 
 variable {S C : Type} [Fintype S] [DecidableEq S] [SampleableType S] [DecidableEq C]
@@ -95,7 +95,7 @@ theorem monitored_normal_preserves (capacity : S → C) (t : Tables S)
     (b : Bool) (z : S × Tables S × Bool)
     (hRun : z ∈ support ((forwardMonitor capacity false input).run (t, b)))
     (hFalse : z.2.2 = false) :
-    CompletenessError.KilledMass.Good z.2.1 ∧
+    OracleComp.PermutationProgramming.KilledMass.Good z.2.1 ∧
       Invariant z.2.1.original z.2.1.programmed capacity z.1 := by
   classical
   obtain ⟨hCompat, hState, hCapacity⟩ :=
@@ -116,7 +116,7 @@ theorem monitored_special_preserves (capacity : S → C) (t : Tables S)
     (b : Bool) (z : S × Tables S × Bool)
     (hRun : z ∈ support ((forwardMonitor capacity true input).run (t, b)))
     (hFalse : z.2.2 = false) :
-    CompletenessError.KilledMass.Good z.2.1 ∧
+    OracleComp.PermutationProgramming.KilledMass.Good z.2.1 ∧
       Invariant z.2.1.original z.2.1.programmed capacity z.1 := by
   classical
   obtain ⟨hCompat, hState, hCapacity⟩ :=
@@ -204,10 +204,10 @@ theorem monitored_absorb_preserves (sponge : CanonicalDuplexSponge U) (units : L
     (b : Bool) (z : CanonicalDuplexSponge U × Tables (CanonicalSpongeState U) × Bool)
     (hRun : z ∈ support ((simulateQ (forwardMonitor capacitySegment false)
       (sponge.absorb units)).run (t, b))) (hFalse : z.2.2 = false) :
-    CompletenessError.KilledMass.Good z.2.1 ∧
+    OracleComp.PermutationProgramming.KilledMass.Good z.2.1 ∧
       Invariant z.2.1.original z.2.1.programmed capacitySegment z.1.state := by
   exact monitored_absorb_invariant
-    (fun t current => CompletenessError.KilledMass.Good t ∧
+    (fun t current => OracleComp.PermutationProgramming.KilledMass.Good t ∧
       Invariant t.original t.programmed capacitySegment current)
     (fun _ _ _ hCapacity h => ⟨h.1, h.2.of_capacity_eq hCapacity⟩)
     (fun t input b z h hRun hFalse =>
@@ -223,7 +223,7 @@ theorem monitored_squeeze_preserves (sponge : CanonicalDuplexSponge U) (len : Na
     (z : (Vector U len × CanonicalDuplexSponge U) × Tables (CanonicalSpongeState U) × Bool)
     (hRun : z ∈ support ((simulateQ (forwardMonitor capacitySegment true)
       (sponge.squeeze len)).run (t, b))) (hFalse : z.2.2 = false) :
-    CompletenessError.KilledMass.Good z.2.1 ∧
+    OracleComp.PermutationProgramming.KilledMass.Good z.2.1 ∧
       Invariant z.2.1.original z.2.1.programmed capacitySegment z.1.2.state := by
   induction len generalizing sponge t b with
   | zero =>
@@ -378,7 +378,7 @@ theorem monitored_round_preserves
       Tables (CanonicalSpongeState U) × Bool)
     (hRun : z ∈ support ((simulateQ (taggedMonitor aux)
       (TaggedExecution.round P i state)).run (t, b))) (hFalse : z.2.2 = false) :
-    CompletenessError.KilledMass.Good z.2.1 ∧
+    OracleComp.PermutationProgramming.KilledMass.Good z.2.1 ∧
       Invariant z.2.1.original z.2.1.programmed capacitySegment z.1.2.1.state := by
   unfold TaggedExecution.round at hRun
   split at hRun
@@ -418,7 +418,7 @@ open OracleComp OracleSpec
 namespace DuplexSpongeFS.ZeroKnowledge.TaggedFirstSqueeze
 
 open PermutationConditioning MixedCapacityBounds ProgrammingFreshness
-open CompletenessError.KilledProgramming
+open OracleComp.PermutationProgramming.KilledProgramming
 open CapacityExposure SaltForest CanonicalSpongeState TaggedFreshness
 
 variable {S C : Type} [Fintype S] [DecidableEq S] [SampleableType S]
@@ -433,7 +433,7 @@ theorem monitored_first_special (capacity : S → C)
     (b : Bool) (z : S × Tables S × Bool)
     (hRun : z ∈ support ((forwardMonitor capacity true input).run (t, b)))
     (hFalse : z.2.2 = false) :
-    CompletenessError.KilledMass.Good z.2.1 ∧
+    OracleComp.PermutationProgramming.KilledMass.Good z.2.1 ∧
       Invariant z.2.1.original z.2.1.programmed capacity z.1 := by
   classical
   obtain ⟨hCompat, hState, hCapacity⟩ :=
@@ -467,7 +467,7 @@ theorem monitored_first_squeeze (sponge : CanonicalDuplexSponge U) (len : ℕ)
     (z : (Vector U len × CanonicalDuplexSponge U) × Tables (CanonicalSpongeState U) × Bool)
     (hRun : z ∈ support ((simulateQ (forwardMonitor capacitySegment true)
       (sponge.squeeze len)).run (t, b))) (hFalse : z.2.2 = false) :
-    CompletenessError.KilledMass.Good z.2.1 ∧
+    OracleComp.PermutationProgramming.KilledMass.Good z.2.1 ∧
       Invariant z.2.1.original z.2.1.programmed capacitySegment z.1.2.state := by
   cases len with
   | zero => omega

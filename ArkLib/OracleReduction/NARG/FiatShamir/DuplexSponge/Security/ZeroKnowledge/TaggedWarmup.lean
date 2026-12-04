@@ -24,6 +24,8 @@ and fixed prover-message word available to the forest counting lemma.
 
 @[expose] public section
 
+open OracleComp.PermutationProgramming
+
 noncomputable section
 
 open OracleComp OracleSpec ProtocolSpec
@@ -31,7 +33,7 @@ open OracleComp OracleSpec ProtocolSpec
 namespace DuplexSpongeFS.ZeroKnowledge.TaggedWarmup
 
 open PermutationConditioning MixedCapacityBounds ProgrammingFreshness
-open CompletenessError.KilledProgramming
+open KilledProgramming
 open TaggedFreshness SaltAvoidance CanonicalSpongeState SaltAbsorption
 
 section NormalTrace
@@ -270,7 +272,7 @@ theorem monitored_first_positive
     (messages : pSpec.Messages) (hMessages : z.1.1 = messages.take j.1.succ)
     (hNoSalt : ¬OutputSaltHit (pSpec := pSpec) t.original (capacitySegment start.state) j.1.castSucc
       (salt, messages)) :
-    CompletenessError.KilledMass.Good z.2.1 ∧
+    KilledMass.Good z.2.1 ∧
       Invariant z.2.1.original z.2.1.programmed capacitySegment z.1.2.1.state := by
   change z ∈ support ((simulateQ (taggedMonitor aux)
     (TaggedExecution.run P (TaggedExecution.normal (start.absorb salt.toList)) prv j.1.castSucc
@@ -335,7 +337,7 @@ theorem monitored_run_after_first
     (messages : pSpec.Messages) (hMessages : z.1.1 = messages.take i)
     (hNoSalt : ¬OutputSaltHit (pSpec := pSpec) t.original (capacitySegment start.state)
       j.1.castSucc (salt, messages)) :
-    CompletenessError.KilledMass.Good z.2.1 ∧
+    KilledMass.Good z.2.1 ∧
       Invariant z.2.1.original z.2.1.programmed capacitySegment z.1.2.1.state := by
   induction i using Fin.induction with
   | zero =>
@@ -387,7 +389,7 @@ theorem monitored_run_good_of_no_salt
       (TaggedExecution.run P (TaggedExecution.normal (start.absorb salt.toList))
         prv (Fin.last n))).run (t, b))) (hFalse : z.2.2 = false)
     (hNoSalt : ¬OutputSaltHit (pSpec := pSpec) t.original (capacitySegment start.state) j.1.castSucc
-      (salt, (z.1.1 : pSpec.Messages))) : CompletenessError.KilledMass.Good z.2.1 := by
+      (salt, (z.1.1 : pSpec.Messages))) : KilledMass.Good z.2.1 := by
   exact (monitored_run_after_first aux P start hStart hArmed salt prv j hFirst t ht hEmpty b
     (Fin.last n) (Fin.le_last j.1.succ) z hRun hFalse z.1.1 rfl hNoSalt).1
 

@@ -21,14 +21,15 @@ trap restore_original EXIT
 
 ./scripts/update-lib.sh
 
-if git diff --quiet -- ArkLib.lean; then
+if git diff --quiet -- ArkLib.lean ArkLib/GeneratedImports &&
+    [[ -z "$(git ls-files --others --exclude-standard -- 'ArkLib/GeneratedImports/Chunk*.lean')" ]]; then
   echo "✓ All imports are up to date!"
   exit 0
 fi
 
 echo "❌ Import file is out of date!"
 echo "Differences found:"
-git diff -- ArkLib.lean
+git diff -- ArkLib.lean ArkLib/GeneratedImports
 echo ""
 echo "To fix this, run: ./scripts/update-lib.sh"
 exit 1

@@ -5,8 +5,8 @@ Authors: Chung Thai Nguyen, Yuxi Zheng, Michele Orrù
 -/
 module
 
-public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.KilledProgramming
-public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.Subdistribution
+public import ArkLib.Security.PermutationProgramming.KilledProgramming
+public import ArkLib.Security.PermutationProgramming.Subdistribution
 public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 
 /-!
@@ -33,6 +33,8 @@ The uniform eager permutation sampler is an instance argument.
 
 @[expose] public section
 
+open OracleComp.PermutationProgramming
+
 noncomputable section
 
 open OracleComp OracleSpec MeasureTheory
@@ -40,7 +42,7 @@ open OracleComp OracleSpec MeasureTheory
 namespace DuplexSpongeFS.ZeroKnowledge.ProgrammingEndpoints
 
 open PermutationConditioning
-open CompletenessError.KilledProgramming
+open KilledProgramming
 
 variable {α : Type} [Fintype α] [DecidableEq α] [SampleableType α]
 
@@ -175,7 +177,7 @@ private theorem realImpl_program_query (x : α) :
     realImpl (.inr x) = StateT.mk (fun t => realProgram t x) := rfl
 
 omit [Fintype α] [DecidableEq α] [SampleableType α] in
-/-- Total counterpart of `CompletenessError.KilledProgramming.withAux`.
+/-- Total counterpart of `KilledProgramming.withAux`.
 The fixed auxiliary handler leaves both tables unchanged and is independent of the permutation. -/
 def withAuxPMF (auxImpl : QueryImpl aux ProbComp)
     (impl : QueryImpl (source α) (StateT (Tables α) ProbComp)) :
@@ -380,7 +382,7 @@ theorem hybrid_finishWithAux_neverFail (auxImpl : QueryImpl aux ProbComp) {β : 
       hybridCompletion oa t)}[True] = 1 :=
   prEvent_true_of_evalDist_eq (hybrid_finishWithAux_eq_eager_aux auxImpl oa t ht)
 
-/-- Totality premise for `CompletenessError.KilledMass.tvDist_finishWithAux_le_bad`. Arbitrary
+/-- Totality premise for `KilledMass.tvDist_finishWithAux_le_bad`. Arbitrary
 total auxiliary queries cannot introduce failure into a compatible-original hybrid prefix. -/
 theorem hybrid_prefixWithAux_neverFail (auxImpl : QueryImpl aux ProbComp) {β : Type}
     (oa : OracleComp (aux + source α) β) (t : Tables α)
@@ -388,7 +390,7 @@ theorem hybrid_prefixWithAux_neverFail (auxImpl : QueryImpl aux ProbComp) {β : 
     Pr{let _ ← (simulateQ (withAux ⟨fun q => liftM (auxImpl q)⟩ hybridImpl) oa).run t}[
       True] = 1 :=
   le_antisymm (prEvent_le_one _) ((hybrid_finishWithAux_neverFail auxImpl oa t ht).symm.le.trans
-    (prEvent_true_bind_le _ _))
+    (Subdistribution.prEvent_true_bind_le _ _))
 
 omit [Fintype α] [DecidableEq α] [SampleableType α] in
 /-- Stateless real answers: the supplied auxiliary law, both directions of `p` on normal
@@ -447,7 +449,7 @@ open OracleComp OracleSpec ProgrammingEndpoints
 theorem eagerHybridWithAux_map {α β ι : Type} [Finite α] [DecidableEq α]
     [SampleableType α] [SampleableType (Equiv.Perm α)] {aux : OracleSpec ι}
     (impl : QueryImpl aux ProbComp) {A : Type}
-    (oa : OracleComp (aux + CompletenessError.KilledProgramming.source α) A)
+    (oa : OracleComp (aux + KilledProgramming.source α) A)
     (f : A → β) :
     eagerHybridWithAux impl (f <$> oa) =
       (fun z => ((f z.1.1, z.1.2), z.2)) <$> eagerHybridWithAux impl oa := by

@@ -71,7 +71,7 @@ theorem unsaltedHyb0Hyb1Error_le_hyb0Hyb1Error (μ : NNReal) (δ t : ℕ)
 namespace UnsaltedHybrid
 
 open PermutationConditioning ProgrammingEndpoints MixedCapacityBounds
-open CompletenessError.KilledProgramming
+open OracleComp.PermutationProgramming.KilledProgramming
 open HybridBadProbability
 
 noncomputable local instance : SampleableType U := (SampleableType.ofFintype _)
@@ -93,7 +93,7 @@ theorem prEvent_eager_bad_le {admissible : StmtIn → WitIn → Prop}
     {prefixBudget : ℕ} (hPrefix : IsQueryBoundP adversary.choose
       (fun q => TaggedGame.publicPermutationQuery q = true) prefixBudget) :
     Pr{let z ← eagerHybridWithAux (TaggedGame.auxiliaryImpl hashTable)
-        (TaggedGame.core 0 P adversary)}[¬CompletenessError.KilledMass.Good z.1.2] ≤
+        (TaggedGame.core 0 P adversary)}[¬OracleComp.PermutationProgramming.KilledMass.Good z.1.2] ≤
       min 1 ((prefixBudget : ENNReal) * μ +
         ((TaggedCapacity.budget (pSpec := pSpec) (U := U) prefixBudget 0) ^ 2 : ℕ) /
           (Fintype.card U : ENNReal) ^ (SpongeSize.C U)) := by

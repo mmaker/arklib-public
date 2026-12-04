@@ -34,7 +34,7 @@ open scoped ENNReal
 namespace DuplexSpongeFS.ZeroKnowledge.TaggedCapacity
 
 open TaggedGame ActualProgramming ProgrammingEndpoints
-open CompletenessError.KilledProgramming
+open OracleComp.PermutationProgramming.KilledProgramming
 
 variable {n : ℕ} {pSpec : ProtocolSpec n} {StmtIn WitIn StmtOut WitOut Output U : Type}
   [SpongeUnit U] [SpongeSize U] [Codec pSpec U] [VCVCompatible U]

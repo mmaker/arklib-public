@@ -76,7 +76,7 @@ def continuation {admissible : StmtIn → WitIn → Prop} {δ : ℕ}
       (DSFSTypedNARGString (pSpec := pSpec) (U := U) δ) Output admissible)
     (hashTable : QueryImpl (StmtIn →ₒ Vector U (SpongeSize.C U)) Id)
     (z : ((adversary.State × DSFSTypedNARGString (pSpec := pSpec) (U := U) δ) ×
-      CompletenessError.KilledProgramming.Tables (CanonicalSpongeState U)) ×
+      OracleComp.PermutationProgramming.KilledProgramming.Tables (CanonicalSpongeState U)) ×
       Equiv.Perm (CanonicalSpongeState U)) :
     ProbComp Output :=
   postprocess adversary (hashTable, z.2) z.1.1
@@ -148,7 +148,7 @@ theorem tvDist_fixedHash_le_bad {admissible : StmtIn → WitIn → Prop} (δ : �
       (eagerRealWithAux (auxiliaryImpl hashTable) (core δ P adversary) >>=
         continuation adversary hashTable) ≤
       (Pr{let z ← eagerHybridWithAux (auxiliaryImpl hashTable) (core δ P adversary)}[
-        ¬CompletenessError.KilledMass.Good z.1.2]).toReal :=
+        ¬OracleComp.PermutationProgramming.KilledMass.Good z.1.2]).toReal :=
   (discreteTVDist.bind_le _ _ _).trans
     (EagerProgramming.tvDist_eagerWithAux_le_bad (auxiliaryImpl hashTable) (core δ P adversary))
 
@@ -163,7 +163,7 @@ theorem tvDist_experiments_le_of_bad [VCVCompatible StmtIn]
     (ε : ℝ)
     (hBad : ∀ hashTable : QueryImpl (StmtIn →ₒ Vector U (SpongeSize.C U)) Id,
       (Pr{let z ← eagerHybridWithAux (auxiliaryImpl hashTable) (core δ P adversary)}[
-        ¬CompletenessError.KilledMass.Good z.1.2]).toReal ≤ ε) :
+        ¬OracleComp.PermutationProgramming.KilledMass.Good z.1.2]).toReal ≤ ε) :
     discreteTVDist (eagerHybridExperiment δ P adversary)
       (eagerRealExperiment δ P adversary) ≤ ε :=
   discreteTVDist.bind_bind_le_of_support _ _ _ ε fun hashTable _ =>
