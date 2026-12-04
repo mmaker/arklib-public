@@ -308,17 +308,21 @@ home_page/            site assets and assembled website root
   and reference executions including the state passed to the verifier. `Perfect.lean`
   gives transcript reconstruction and fixed-oracle support inclusion. The public
   statements live in `DuplexSponge/Completeness.lean`.
+  The quantitative proof uses `Security/PermutationProgramming/Comparison.lean` and
+  `DuplexSponge/Completeness/{TaggedExecution,IIDExecution,Capacity,Bounds}.lean`.
   Generic one-message execution and stateless completeness lemmas live in
   `OracleReduction/Execution.lean` and `OracleReduction/Security/Basic.lean`; read-only handler
   simulation lives upstream in `VCVio/OracleComp/SimSemantics/StateT/Basic.lean`.
   Complete-prefix conversion lemmas belong beside `ProtocolSpec.MessagesUpTo.completeMessages`.
   The reference executions support the completeness proofs.
-- Shared DSFS security and completeness support lives in `FiatShamir/DecoderBias.lean`,
-  `DuplexSponge/Nondegeneracy.lean`,
-  `DuplexSponge/QueryBounds.lean`, and
-  `DuplexSponge/Permutation/{Conditioning,Adaptive,UniformRestriction,Subdistribution,
-  KilledProgramming,CapacityBounds}.lean`. These modules are independent of the quantitative
-  completeness theorem and stay in ArkLib at the pinned VCVio revision.
+- The quantitative DSFS completeness hypotheses live in `FiatShamir/DecoderBias.lean` and
+  `DuplexSponge/Nondegeneracy.lean`. Its support lives in `DuplexSponge/QueryBounds.lean` and
+  `DuplexSponge/Permutation/CapacityBounds.lean`. The rate-block budget and capacity loss live in
+  `DuplexSponge/Completeness/ErrorBound.lean`. Generic permutation oracle specifications,
+  conditioning, subdistribution, uniform restriction, programming, and comparison lemmas live
+  in `ArkLib/Security/PermutationProgramming/`; `DuplexSponge/Sponge.lean` re-exports the
+  oracle specifications from `Oracle.lean` there. `Data/Equiv/VectorAppend.lean` splits a
+  vector into two fixed-length pieces.
 - General DSFS probability and sampling infrastructure comes from VCV-io: `discreteTVDist` with
   mixture and triangle bounds in `VCVio/EvalDist/DiscreteTVDist` and
   `VCVio/OracleComp/EvalDist/DiscreteTVDistBind`, finitely supported comparisons in

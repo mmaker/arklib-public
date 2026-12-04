@@ -4,7 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Chung Thai Nguyen, Yuxi Zheng, Michele Orrù
 -/
 
-import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.KilledProgramming
+import ArkLib.Security.PermutationProgramming.KilledProgramming
 
 /-!
 # Executable permutation table operations
@@ -15,7 +15,7 @@ probability distributions and ideal permutation samplers are mathematical views.
 
 namespace DuplexPermutationComputabilityTest
 
-open DuplexSpongeFS.CompletenessError.KilledProgramming
+open OracleComp.PermutationProgramming.KilledProgramming
 
 def recordedEdges : List (Bool × Bool) :=
   let empty : Tables Bool := ⟨[], []⟩

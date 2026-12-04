@@ -1,7 +1,7 @@
 \subsection{DSFS zero knowledge}
 \label{sec:duplex_sponge_zero_knowledge}
 
-This section formalizes the zero-knowledge reduction for the duplex-sponge Fiat--Shamir (DSFS) transformation of Chiesa and Orr\`u~\cite{CO25}. The argument passes through the paper's adaptive zero-knowledge experiments:
+This section formalizes the zero-knowledge reduction for the duplex-sponge Fiat--Shamir (DSFS) transformation of Chiesa and Orr\`u~\cite{CO25}. Here we prove the transitions from Hybrid~1 through Hybrid~4 and identify Hybrid~4 with the executable simulator. The quantitative bound from Hybrid~0 to Hybrid~1 is supplied by the subsequent adaptive zero-knowledge theorem. The full sequence of experiments is:
 \begin{equation*}
   \Distribution_{\mathrm{real}}=\Hyb{0}
     \longrightarrow\Hyb{1}
@@ -84,15 +84,6 @@ Write \(\Alphabet\) for the alphabet, \(\SpongeRate>0\) for the rate, \(\SpongeC
 \end{remark}
 
 \subsubsection{Hybrid argument}
-
-\begin{definition}[Nondegenerate rounds]
-  \label{def:dsfs_nondegenerate_rounds}
-  A protocol has nondegenerate rounds when its schedule alternates strictly, contains both
-  prover and verifier messages, and has positive encoded lengths. Either party may send the
-  first or last message.
-  \lean{DuplexSpongeFS.NondegenerateRounds}
-  \leanok
-\end{definition}
 
 Write \(q=|\Alphabet|\). The hybrids below use nondegenerate rounds
 (\Cref{def:dsfs_nondegenerate_rounds}).
@@ -205,7 +196,7 @@ The loop includes all protocol positions, including terminal verifier messages. 
   \leanok
 \end{lemma}
 \begin{proof}
-  \uses{lem:dsfs_bias_map_and_back}
+  \uses{def:dsfs_codec}
   For a uniform encoded message, resampling uniformly in the fiber of its decoding preserves the joint distribution of the encoded message and its decoding. Applying this independently to every verifier message leaves the complete hybrid unchanged, since all remaining steps are identical.
   \leanok
 \end{proof}

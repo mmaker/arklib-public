@@ -5,9 +5,9 @@ Authors: Chung Thai Nguyen, Yuxi Zheng, Michele Orrù
 -/
 module
 
-public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.KilledProgramming
-public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.Conditioning
-public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.UniformRestriction
+public import ArkLib.Security.PermutationProgramming.KilledProgramming
+public import ArkLib.Security.PermutationProgramming.Conditioning
+public import ArkLib.Security.PermutationProgramming.UniformRestriction
 public import PolyFun.Control.Monad.Support.Instances
 public import VCVio.EvalDist.EvalDistEq
 public import VCVio.OracleComp.QueryTracking.QueryBound
@@ -26,21 +26,21 @@ preserving the underlying hybrid execution.
 
 ## Main definitions
 
-* `DuplexSpongeFS.CompletenessError.ProgrammingFreshness.Invariant` tracks freshness of the current
+* `DuplexSpongeFS.CapacityBounds.Invariant` tracks freshness of the current
   input capacity and the programmed endpoints.
-* `DuplexSpongeFS.CompletenessError.MixedCapacityBounds.BadStep` detects a forbidden capacity on a
+* `DuplexSpongeFS.CapacityBounds.BadStep` detects a forbidden capacity on a
   fresh normal or programmed answer.
-* `DuplexSpongeFS.CompletenessError.MixedCapacityBounds.monitoredWithAux` records hits during
+* `DuplexSpongeFS.CapacityBounds.monitoredWithAux` records hits during
   adaptive execution and keeps auxiliary queries outside the capacity count.
 
 ## Main results
 
-* `DuplexSpongeFS.CompletenessError.CapacityBounds.probEvent_uniformUnusedOutputs_capacity_le` and
-  `DuplexSpongeFS.CompletenessError.CapacityBounds.probEvent_uniformUnusedInputs_capacity_le` bound
+* `DuplexSpongeFS.CapacityBounds.probEvent_uniformUnusedOutputs_capacity_le` and
+  `DuplexSpongeFS.CapacityBounds.probEvent_uniformUnusedInputs_capacity_le` bound
   the chance of hitting forbidden capacities under the restricted forward and inverse answer laws.
-* `DuplexSpongeFS.CompletenessError.MixedCapacityBounds.map_forget_monitoredWithAux` recovers the
+* `DuplexSpongeFS.CapacityBounds.map_forget_monitoredWithAux` recovers the
   underlying hybrid by erasing the collision flag.
-* `DuplexSpongeFS.CompletenessError.MixedCapacityBounds.probEvent_monitoredWithAux_le` sums the
+* `DuplexSpongeFS.CapacityBounds.probEvent_monitoredWithAux_le` sums the
   per-query hit bounds under a bound on the combined table length and number of monitored calls.
 The monitored handlers inherit the ideal conditional samplers from permutation programming.
 The capacity predicates and finite-set bookkeeping remain computable.
@@ -53,7 +53,7 @@ The capacity predicates and finite-set bookkeeping remain computable.
 
 section
 open OracleComp
-namespace DuplexSpongeFS.CompletenessError.CapacityBounds
+namespace DuplexSpongeFS.CapacityBounds
 open PermutationConditioning RandomPermutation
 variable {State Rate Capacity : Type} [Fintype State] [DecidableEq State]
   [Finite Rate] [Fintype Capacity] [Nonempty Rate]
@@ -122,9 +122,9 @@ theorem probEvent_uniformUnusedInputs_capacity_le (split : State ≃ Rate × Cap
         simpa using List.mem_map_of_mem (f := Prod.swap) he
       exact hexposed e.swap he')
 
-end DuplexSpongeFS.CompletenessError.CapacityBounds
+end DuplexSpongeFS.CapacityBounds
 
-namespace DuplexSpongeFS.CompletenessError.CapacityExposure
+namespace DuplexSpongeFS.CapacityBounds
 
 variable {S C : Type*}
 
@@ -176,7 +176,7 @@ theorem card_forbiddenCapacities_le
   exact (Finset.card_insert_le _ _).trans
     (Nat.add_le_add_right (card_endpointCapacities_le trace capacity) 1)
 
-end DuplexSpongeFS.CompletenessError.CapacityExposure
+end DuplexSpongeFS.CapacityBounds
 
 end
 
@@ -184,10 +184,10 @@ end
 
 section
 
-namespace DuplexSpongeFS.CompletenessError.ProgrammingFreshness
+namespace DuplexSpongeFS.CapacityBounds
 
 open OracleComp OracleSpec
-open CapacityExposure PermutationConditioning DualTable
+open PermutationConditioning DualTable
 
 variable {S C : Type}
 
@@ -292,7 +292,7 @@ theorem Invariant.record_special
 
 end FreshSteps
 
-end DuplexSpongeFS.CompletenessError.ProgrammingFreshness
+end DuplexSpongeFS.CapacityBounds
 
 end
 
@@ -302,10 +302,10 @@ section
 
 open OracleSpec OracleComp MeasureTheory
 
-namespace DuplexSpongeFS.CompletenessError.MixedCapacityBounds
+namespace DuplexSpongeFS.CapacityBounds
 
-open PermutationConditioning RandomPermutation CapacityBounds CapacityExposure
-open KilledProgramming AnswerDomination
+open PermutationConditioning RandomPermutation
+open OracleComp.PermutationProgramming.KilledProgramming AnswerDomination
 
 variable {State Rate Capacity : Type} [Fintype State] [DecidableEq State] [SampleableType State]
 
@@ -550,8 +550,9 @@ def isSampleQuery : (ι ⊕ ((State ⊕ State) ⊕ State)) → Bool
   | .inl _ => false
   | .inr _ => true
 
-/-- Charge each call against its chronological table length, rather than the final length.
-The numerator sums 2(K-n)+1, ..., 2K-1 over at most n monitored calls. -/
+/-- For at most `n` monitored calls and `initial table length + n ≤ K`, the per-call
+numerators are bounded by `2(K − n) + 1, …, 2K − 1`. Their sum is `n(2K − n)`, giving
+`Pr[hit] ≤ n(2K − n) / |𝒞|` for capacity space `𝒞`. -/
 theorem probEvent_monitoredWithAux_le [Nonempty Rate]
     (aux : QueryImpl spec (OptionT ProbComp)) {β : Type}
     (split : State ≃ Rate × Capacity) (oa : OracleComp (spec + source State) β)
@@ -624,6 +625,6 @@ theorem probEvent_monitoredWithAux_le [Nonempty Rate]
 
 end Auxiliary
 
-end DuplexSpongeFS.CompletenessError.MixedCapacityBounds
+end DuplexSpongeFS.CapacityBounds
 
 end

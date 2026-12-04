@@ -4,7 +4,6 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Chung Thai Nguyen, Yuxi Zheng, Michele Orrù
 -/
 import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.ZeroKnowledge.Executable
-import ArkLibTest.OracleReduction.NARG.FiatShamir.CanonicalParameters
 import VCVio.OracleComp.RunIO
 
 /-! # Runtime regression for the executable DSFS zero-knowledge simulator -/
@@ -14,7 +13,17 @@ open OracleComp OracleSpec ProtocolSpec DuplexSpongeFS
 namespace ExecutableZeroKnowledgeTest
 
 open DuplexSpongeFS.ZeroKnowledge
-open CanonicalParameters
+local instance : SpongeSize UInt8 where
+  N := 4
+  R := 2
+
+local instance : Codec !p[] UInt8 where
+  proverMessageSize i := i.1.elim0
+  verifierMessageSize i := i.1.elim0
+  encode i := i.1.elim0
+  decode i := i.1.elim0
+  encode_injective i := i.1.elim0
+  decode_surjective i := i.1.elim0
 
 instance : VCVCompatible Unit where
 instance : VCVCompatible UInt8 where
