@@ -5,6 +5,7 @@ Authors: Chung Thai Nguyen, Yuxi Zheng, Michele Orrù
 -/
 module
 
+public import ArkLib.Data.Lattices.CyclotomicRing.QuotientLift
 public import ArkLib.Data.Lattices.CyclotomicRing.Rq
 public import ArkLib.Data.Lattices.CyclotomicRing.Subfield
 public import ArkLib.Data.Lattices.CyclotomicRing.Subfield.Basis
@@ -302,23 +303,23 @@ public import ArkLib.OracleReduction.NARG.FiatShamir.Codec
 public import ArkLib.OracleReduction.NARG.FiatShamir.DecoderBias
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Completeness
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Completeness.Bounds
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Completeness.Capacity
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Completeness.ErrorBound
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Completeness.Execution
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Completeness.IIDExecution
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Completeness.MessageLaw
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Completeness.Perfect
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Completeness.ReferenceExecution
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Completeness.TaggedExecution
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Construction
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Defs
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Execution
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Execution.LazySampling
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.InitialObject
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Nondegeneracy
-public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.Adaptive
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.CapacityBounds
-public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.Conditioning
-public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.KilledProgramming
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.RetainedExecution
-public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.Subdistribution
-public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.UniformRestriction
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.QueryBounds
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Deabort
@@ -728,7 +729,6 @@ public import ArkLib.ProofSystem.Fri.Spec.Extraction.BlockArrays
 public import ArkLib.ProofSystem.Fri.Spec.Extraction.Check
 public import ArkLib.ProofSystem.Fri.Spec.Extraction.ClosedCost
 public import ArkLib.ProofSystem.Fri.Spec.Extraction.Cost
-public import ArkLib.ProofSystem.Fri.Spec.Extraction.DomainCost
 
 /-!
 # Generated ArkLib import chunk

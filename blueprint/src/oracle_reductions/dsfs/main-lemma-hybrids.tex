@@ -141,7 +141,7 @@ For separate budgets \((\SpongeHashQueryBound,\SpongePermutationQueryBound,\Spon
 \end{claim}
 
 \begin{proof}
-\uses{lem:dsfs_bias_map_and_back, lem:dsfs_d2salgo_query_complexity}
+\uses{def:dsfs_decoder_bias, lem:dsfs_d2salgo_query_complexity}
 The only change is how encoded verifier messages arise.  In \(\Hyb{1}\), \(\DSFSEncodedOracle_i\) returns a uniform encoded string; in \(\Hyb{2}\), \(\DSFSDecodedOutputOracle_i\) returns a uniform verifier message \(\IPVerifierMessage_i\in\IPVerifierMessageSpace{i}\) and \(\CodecDecoder_i^{-1}\) maps it back to a uniform preimage. Grouping the statistical-distance sum by decoding fibers shows that the distance between these encoded answers equals the distance between a decoded uniform string and a uniform verifier message. The codec bounds this by \(\DSFSCodecBias{i}\) (\Cref{def:dsfs_codec}); retaining the decoded message in the log does not increase statistical distance, since it is determined by the encoded answer. Using lazy sampling, rewrite both hybrids as the same computation with different round-oracle answer distributions. For the primary bound, charge at most \(\PublicOracleQueryBound\) prover queries and one verifier derivation per round outside the global bad event; the combined trace has budget \(\PublicOracleQueryBound+L+1\). This gives the displayed codec sum plus \((\PublicOracleQueryBound+L+1)^2/|\Alphabet|^{\SpongeCapacity}\). The additional separate-budget minimum follows from three estimates:
 \begin{itemize}
 \item The first branch is \(\StatisticalDistance{\cdot}{\cdot}\le1\).

@@ -10,7 +10,7 @@ public import VCVio.EvalDist.EvalDistEq
 public import VCVio.OracleComp.SimSemantics.StateT.Measure
 public import VCVio.OracleComp.Constructions.SampleableType.Measure
 public import VCVio.EvalDist.FiniteSupport
-public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.Subdistribution
+public import ArkLib.Security.PermutationProgramming.Subdistribution
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.Support.ProgramLogic.Relational.MeasureRelational
 
 /-!

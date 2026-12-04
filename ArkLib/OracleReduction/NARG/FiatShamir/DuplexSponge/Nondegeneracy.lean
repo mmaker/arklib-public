@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2024-2026 ArkLib Contributors. All rights reserved.
+Copyright (c) 2026 ArkLib Contributors. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Chung Thai Nguyen, Yuxi Zheng, Michele Orrù
 -/
@@ -10,16 +10,16 @@ public import ArkLib.OracleReduction.NARG.FiatShamir.Codec
 /-!
 # Nondegenerate rounds for duplex-sponge Fiat–Shamir
 
-CO25 models each round as a nonempty prover-message absorb followed by a nonempty
-verifier message squeeze. Its Section-5 proof therefore uses the paired schedule
-`A(ℓ_P(1)), S(ℓ_V(1)), …, A(ℓ_P(k)), S(ℓ_V(k))` without restating these conditions
-at every claim. ArkLib's generic `ProtocolSpec` permits arbitrary directions and zero-length
-actions. The security proofs admit either party at either endpoint; they require at least one
-prover message and at least one verifier message.
+**[CO25, Construction 4.3]** pairs each prover-message absorption with a verifier-message squeeze.
+Writing `A(ℓ)` for absorption and `S(ℓ)` for squeezing `ℓ` units, the paired schedule is
+`A(ℓ_P(1)), S(ℓ_V(1)), …, A(ℓ_P(k)), S(ℓ_V(k))`. Here `ℓ_P(i)` and `ℓ_V(i)` are the
+encoded message lengths in pair `i`.
 
-Without them, zero-length actions disappear from the sponge execution, consecutive verifier messages
-share one squeeze stream, and consecutive prover messages are not all reconstructed by BackTrack.
-The salt length remains unrestricted, including `δ = 0`.
+In ArkLib, `ProtocolSpec` permits arbitrary schedules. `DuplexSpongeFS.NondegenerateRounds`
+requires both parties to occur, positive encoded lengths, and strict alternation. Either party
+may send the first or last message. The steps `A(0)` and `S(0)` leave the sponge unchanged.
+Adjacent squeezes `S(a), S(b)` consume `a + b` units from a single squeeze stream.
+The salt length is unrestricted, including `δ = 0`.
 
 ## Main definitions
 
@@ -30,6 +30,10 @@ The salt length remains unrestricted, including `δ = 0`.
 
 * `DuplexSpongeFS.NondegenerateRounds.dir_pred_eq_P_to_V` identifies the predecessor of
   every verifier message after the first round.
+
+## References
+
+* [Chiesa, A. and Orrù, M., *A Fiat–Shamir Transformation From Duplex Sponges*][CO25]
 -/
 
 @[expose] public section
@@ -77,7 +81,7 @@ lemma dir_pred_eq_P_to_V (h : NondegenerateRounds pSpec) {i : Fin n}
 lemma proverMessageSize_ne_zero (h : NondegenerateRounds pSpec) (i : pSpec.MessageIdx) :
     proverMessageSize i ≠ 0 := (h.proverMessagePos i).ne'
 
-/-- A verifier message length is nonzero. -/
+/-- A verifier-message length is nonzero. -/
 lemma verifierMessageSize_ne_zero (h : NondegenerateRounds pSpec) (i : pSpec.ChallengeIdx) :
     verifierMessageSize i ≠ 0 := (h.verifierMessagePos i).ne'
 

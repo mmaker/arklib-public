@@ -403,7 +403,7 @@ Encodability is the codec-image test in \Cref{def:dsfs_d2squery}. \(\DSFSBacktra
 \begin{remark}[{Comparison with~\cite[Section~5.5, StdTrace Item~4(a)]{CO25}}]
 \label{rem:dsfs_stdtrace_comparison}
 \uses{def:dsfs_stdtrace}
-In its \(\DSFSLookahead\) branch, the paper's \(\DSFSStandardTrace\) aborts on \(\mathsf{err}\) and asserts that \(\mathsf{none}\) cannot occur because \((\mathsf p,\SpongePermutationState^{\mathrm{in}},\SpongePermutationState^{\mathrm{out}})\in\QueryLog\). Our procedure aborts on either result in this branch. Here \(\DSFSBadEvent(\QueryLog)\) denotes the event of a capacity collision or inconsistent answers to permutation queries, as specified in \Cref{def:dsfs_basic_bad_events}. Under \(\neg\DSFSBadEvent(\QueryLog)\) and nondegenerate rounds, \Cref{lem:dsfs_stdtrace_no_abort} rules out \(\mathsf{none}\).
+In its \(\DSFSLookahead\) branch, the paper's \(\DSFSStandardTrace\) aborts on \(\mathsf{err}\) and asserts that \(\mathsf{none}\) cannot occur because \((\mathsf p,\SpongePermutationState^{\mathrm{in}},\SpongePermutationState^{\mathrm{out}})\in\QueryLog\). Our procedure aborts on either result in this branch. Here \(\DSFSBadEvent(\QueryLog)\) denotes the event of a capacity collision or inconsistent answers to permutation queries. Under \(\neg\DSFSBadEvent(\QueryLog)\) and nondegenerate rounds, the subsequent no-abort proof rules out \(\mathsf{none}\).
 \end{remark}
 
 \begin{definition}[D2STrace]

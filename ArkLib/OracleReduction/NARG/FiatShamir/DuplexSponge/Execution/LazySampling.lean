@@ -6,7 +6,7 @@ Authors: Chung Thai Nguyen, Yuxi Zheng, Michele Orrù
 module
 
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Execution
-public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.Adaptive
+public import ArkLib.Security.PermutationProgramming.Adaptive
 public import VCVio.OracleComp.QueryTracking.RandomOracle.DependentTable
 
 /-!

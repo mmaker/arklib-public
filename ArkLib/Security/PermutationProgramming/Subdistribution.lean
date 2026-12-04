@@ -47,6 +47,8 @@ open MeasureTheory OracleComp
 
 universe v
 
+namespace OracleComp.Subdistribution
+
 /-- Binding a continuation cannot increase the successful mass of a computation. -/
 theorem prEvent_true_bind_le {m : Type → Type v} [Monad m] [LawfulMonad m]
     [EvalDistSemantics m] [LawfulEvalDistSemantics m] {α β : Type} (mx : m α) (f : α → m β) :
@@ -54,6 +56,8 @@ theorem prEvent_true_bind_le {m : Type → Type v} [Monad m] [LawfulMonad m]
   simpa only [bind_pure_comp, prEvent_map] using
     (prEvent_bind_mono_of_forall_le mx f (fun _ => pure ()) (fun _ => True) (fun _ => True)
       (fun _ => by simp))
+
+end OracleComp.Subdistribution
 
 namespace OptionT
 
@@ -197,9 +201,9 @@ private theorem map_evalDist_le_run [MeasurableSpace α] (mx : OptionT ProbComp 
     Measure.dropNone_apply _ (Option.measurable_some hs)]
   exact measure_mono (Set.image_preimage_subset _ _)
 
-/-- The failure mass of any common subdistribution bounds total variation. The subdistribution
-may arise by killing precisely the bad executions of one of the two games. Distances compare
-the total runs, retaining failure as an outcome. -/
+/-- If `common` is dominated by `p` and `q` at every successful output, then
+`TV(p.run, q.run) ≤ Pr[common.run = none] = 1 − mass(common)`. Here `mass(common)`
+is its probability of success. The two run laws retain `none` as an outcome. -/
 theorem discreteTVDist_le_failure_of_common (p q common : OptionT ProbComp α)
     (hp : ∀ x, Pr{let y ← common}[y = x] ≤ Pr{let y ← p}[y = x])
     (hq : ∀ x, Pr{let y ← common}[y = x] ≤ Pr{let y ← q}[y = x]) :

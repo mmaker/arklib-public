@@ -5,6 +5,7 @@ Authors: Chung Thai Nguyen, Yuxi Zheng, Michele Orrù
 -/
 module
 
+public import ArkLib.ProofSystem.Fri.Spec.Extraction.DomainCost
 public import ArkLib.ProofSystem.Fri.Spec.Extraction.DriverCost
 public import ArkLib.ProofSystem.Fri.Spec.Extraction.ExtractCost
 public import ArkLib.ProofSystem.Fri.Spec.Extraction.FullCost
@@ -142,7 +143,6 @@ public import ArkLib.ProofSystem.Sumcheck.DomainEquivalence
 public import ArkLib.ProofSystem.Sumcheck.Execution
 public import ArkLib.ProofSystem.Sumcheck.Fold
 public import ArkLib.ProofSystem.Sumcheck.FoldComposition
-public import ArkLib.ProofSystem.Sumcheck.Impl.Basic
 public import ArkLib.ProofSystem.Sumcheck.Impl.IndexedProjection
 public import ArkLib.ProofSystem.Sumcheck.Impl.OracleProver
 public import ArkLib.ProofSystem.Sumcheck.Impl.Projection
@@ -164,18 +164,13 @@ public import ArkLib.ProofSystem.Sumcheck.LegacyEquivalence
 public import ArkLib.ProofSystem.Sumcheck.LegacyProjection
 public import ArkLib.ProofSystem.Sumcheck.LegacyProtocol
 public import ArkLib.ProofSystem.Sumcheck.LegacySoundness
-public import ArkLib.ProofSystem.Sumcheck.Message.Basic
-public import ArkLib.ProofSystem.Sumcheck.Message.CompPoly
 public import ArkLib.ProofSystem.Sumcheck.Message.Quadratic
 public import ArkLib.ProofSystem.Sumcheck.MessageTree
 public import ArkLib.ProofSystem.Sumcheck.Projection
 public import ArkLib.ProofSystem.Sumcheck.Protocol
-public import ArkLib.ProofSystem.Sumcheck.Prover.Basic
-public import ArkLib.ProofSystem.Sumcheck.Prover.Enumeration
 public import ArkLib.ProofSystem.Sumcheck.RoundByRound
 public import ArkLib.ProofSystem.Sumcheck.SingleRound
 public import ArkLib.ProofSystem.Sumcheck.Soundness
-public import ArkLib.ProofSystem.Sumcheck.Source
 public import ArkLib.ProofSystem.Sumcheck.Spec.General
 public import ArkLib.ProofSystem.Sumcheck.Spec.PolynomialInterface
 public import ArkLib.ProofSystem.Sumcheck.Spec.RoundPolynomial
@@ -202,6 +197,14 @@ public import ArkLib.Relation.OracleBundle
 public import ArkLib.Relation.OracleInterface
 public import ArkLib.Relation.Prelude
 public import ArkLib.Security.Game
+public import ArkLib.Security.PermutationProgramming.Adaptive
+public import ArkLib.Security.PermutationProgramming.Comparison
+public import ArkLib.Security.PermutationProgramming.Conditioning
+public import ArkLib.Security.PermutationProgramming.FreshAnswers
+public import ArkLib.Security.PermutationProgramming.KilledProgramming
+public import ArkLib.Security.PermutationProgramming.Oracle
+public import ArkLib.Security.PermutationProgramming.Subdistribution
+public import ArkLib.Security.PermutationProgramming.UniformRestriction
 public import ArkLib.Security.PrivateCoins
 public import ArkLib.ToCompPoly.Multilinear.Basic
 public import ArkLib.ToCompPoly.Multilinear.NestedEvaluationTree
