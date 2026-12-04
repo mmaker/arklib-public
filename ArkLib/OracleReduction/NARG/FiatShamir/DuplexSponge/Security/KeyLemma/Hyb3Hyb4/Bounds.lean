@@ -89,7 +89,7 @@ count `V_q`). -/
 
 /-! The lazy-duplex query counts (`duplexOpQueryCount` and the exact `absorb`/`squeeze` bounds)
 live in `DuplexSponge.QueryBounds`; they are re-exported here under `KeyLemma`. -/
-export QueryBounds (duplexOpQueryCount duplexOpQueryCount_zero duplexOpQueryCount_eq_div
+export DuplexSponge (duplexOpQueryCount duplexOpQueryCount_zero duplexOpQueryCount_eq_div
   duplexOpQueryCount_le_ceilDiv isTotalQueryBound_absorb isTotalQueryBound_squeeze)
 
 section DuplexQueryCount

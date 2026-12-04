@@ -9,35 +9,21 @@ public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Sponge
 public import VCVio.OracleComp.QueryTracking.QueryBound
 
 /-!
-# Duplex-sponge query bounds for security proofs
+# Duplex-sponge query bounds
 
-Exact permutation-query counts and rate-block bounds for duplex absorption and squeezing.
-The bounds apply to both completeness and security hybrids.
+Exact permutation-query counts and rate-block bounds for duplex absorption and squeezing, and
+the squeeze-cursor facts that align honest verifier-message squeezes.
+
+## Main results
+
+* `DuplexSponge.absorb_isTotalQueryBound_blocks` and
+  `DuplexSponge.squeeze_isTotalQueryBound_blocks` bound absorption and squeezing by the number
+  of rate blocks.
+* `DuplexSponge.absorb_squeezePos_eq_of_mem_support` shows that absorbing a nonempty message
+  arms the squeeze cursor.
 -/
 
 @[expose] public section
-
-namespace DuplexSpongeFS.CompletenessError
-
-/-- Concatenation is a bijection between a pair of fixed-length vectors and their combined word. -/
-def vectorAppendEquiv {α : Type} (a b : ℕ) :
-    Vector α a × Vector α b ≃ Vector α (a + b) where
-  toFun pair := pair.1 ++ pair.2
-  invFun v := ((v.take a).cast (by omega), (v.drop a).cast (by omega))
-  left_inv := by
-    intro pair
-    apply Prod.ext <;> apply Vector.toList_inj.mp
-    · simp only [Vector.toList_cast, Vector.toList_take, Vector.toList_append]
-      simp
-    · simp only [Vector.toList_cast, Vector.toList_drop, Vector.toList_append]
-      simp
-  right_inv := by
-    intro v
-    apply Vector.toList_inj.mp
-    simp only [Vector.toList_append, Vector.toList_cast, Vector.toList_take,
-      Vector.toList_drop, List.take_append_drop]
-
-end DuplexSpongeFS.CompletenessError
 
 /-! ## Rate-block counts and cursor alignment -/
 
@@ -45,7 +31,8 @@ section
 
 open OracleComp OracleSpec
 
-namespace DuplexSpongeFS.QueryBounds
+namespace DuplexSponge
+
 section DuplexQueryCount
 
 /-- Rate-position walk shared by the lazy duplex `absorb` and `squeeze`: from rate position
@@ -55,6 +42,9 @@ def duplexOpQueryCount (R : ℕ) : ℕ → ℕ → ℕ
   | _, 0 => 0
   | p, k + 1 =>
       if p = R then 1 + duplexOpQueryCount R 1 k else duplexOpQueryCount R (p + 1) k
+
+/-- An empty duplex operation makes zero permutation queries from any rate position. -/
+@[simp] lemma duplexOpQueryCount_zero (R p : ℕ) : duplexOpQueryCount R p 0 = 0 := rfl
 
 /-- Exact closed form of the lazy-duplex boundary-crossing count: from rate position
 `p ≤ R`, processing `k` units makes exactly `(k + p − 1) / R` permutation queries. -/
@@ -84,9 +74,8 @@ lemma duplexOpQueryCount_le_ceilDiv (R : ℕ) [NeZero R] (k p : ℕ) (hp : p ≤
 
 variable {U : Type} [SpongeUnit U] [SpongeSize U] {C : Type} [SpongeState U C]
 
-/-- **Exact query count for the lazy `DuplexSponge.absorb`**: absorbing `ls` from rate
-position `absorbPos` makes exactly `duplexOpQueryCount R absorbPos ls.length`
-permutation queries. -/
+/-- Absorbing `ls` from rate position `absorbPos` makes at most
+`duplexOpQueryCount R absorbPos ls.length` permutation queries. -/
 lemma isTotalQueryBound_absorb (sponge : DuplexSponge U C) (ls : List U) :
     IsTotalQueryBound (DuplexSponge.absorb sponge ls)
       (duplexOpQueryCount (SpongeSize.R U) (sponge.absorbPos : ℕ) ls.length) := by
@@ -116,9 +105,8 @@ lemma isTotalQueryBound_absorb (sponge : DuplexSponge U C) (ls : List U) :
           squeezePos := Fin.last (SpongeSize.R U) })
         simpa [hval] using this
 
-/-- **Exact query count for the lazy `DuplexSponge.squeeze`**: squeezing `len` units from
-rate position `squeezePos` makes exactly `duplexOpQueryCount R squeezePos len`
-permutation queries. -/
+/-- Squeezing `len` units from rate position `squeezePos` makes at most
+`duplexOpQueryCount R squeezePos len` permutation queries. -/
 lemma isTotalQueryBound_squeeze (sponge : DuplexSponge U C) (len : ℕ) :
     IsTotalQueryBound (DuplexSponge.squeeze sponge len)
       (duplexOpQueryCount (SpongeSize.R U) (sponge.squeezePos : ℕ) len) := by
@@ -150,16 +138,12 @@ lemma isTotalQueryBound_squeeze (sponge : DuplexSponge U C) (len : ℕ) :
 
 end DuplexQueryCount
 
-end DuplexSpongeFS.QueryBounds
-
 /-!
 ## Internal sponge queries and cursor invariants
 
 The cursor facts establish alignment before the honest verifier-message squeezes.
 The rate-block bounds apply to every answer-dependent path through the sponge.
 -/
-
-namespace DuplexSponge
 
 variable {U C : Type} [SpongeUnit U] [SpongeSize U] [SpongeState U C]
 
@@ -182,11 +166,9 @@ theorem absorb_squeezePos_eq_of_mem_support_of_armed (sponge : DuplexSponge U C)
       exact ih _ rfl h
     · exact ih _ rfl h
 
-/-- Absorbing a *non-empty* message forces the next positive squeeze to permute first.
-
-Emptiness is essential: under the overwrite-mode duplex an empty absorb is a complete no-op and
-does not re-arm the cursor, so this fails for `units = []`. Non-degenerate protocols supply the
-side condition, since every prover message is non-empty. -/
+/-- For `units ≠ []`, absorption sets `squeezePos = R`, so the next squeeze of length `k > 0`
+starts with a permutation. The case `units = []` leaves the entire sponge unchanged.
+`NondegenerateRounds` supplies `units ≠ []` for each encoded prover message. -/
 theorem absorb_squeezePos_eq_of_mem_support (sponge : DuplexSponge U C) (units : List U)
     (hne : units ≠ []) {result : DuplexSponge U C}
     (h : result ∈ support (sponge.absorb units)) :
@@ -215,40 +197,17 @@ Consecutive absorbs can share a rate block, so this is an upper bound rather tha
 theorem absorb_isTotalQueryBound_blocks (sponge : DuplexSponge U C) (units : List U) :
     IsTotalQueryBound (sponge.absorb units)
       ((units.length + (SpongeSize.R U) - 1) / (SpongeSize.R U)) := by
-  exact (DuplexSpongeFS.QueryBounds.isTotalQueryBound_absorb sponge units).mono
-    (DuplexSpongeFS.QueryBounds.duplexOpQueryCount_le_ceilDiv _ _ _ (Fin.is_le _))
+  exact (isTotalQueryBound_absorb sponge units).mono
+    (duplexOpQueryCount_le_ceilDiv _ _ _ (Fin.is_le _))
 
 /-- Squeezing `len` units uses at most `⌈len / R⌉` permutation calls, from any cursor.
 The bound includes a possible initial permutation when the squeeze cursor is armed. -/
 theorem squeeze_isTotalQueryBound_blocks (sponge : DuplexSponge U C) (len : ℕ) :
     IsTotalQueryBound (sponge.squeeze len)
       ((len + (SpongeSize.R U) - 1) / (SpongeSize.R U)) := by
-  exact (DuplexSpongeFS.QueryBounds.isTotalQueryBound_squeeze sponge len).mono
-    (DuplexSpongeFS.QueryBounds.duplexOpQueryCount_le_ceilDiv _ _ _ (Fin.is_le _))
+  exact (isTotalQueryBound_squeeze sponge len).mono
+    (duplexOpQueryCount_le_ceilDiv _ _ _ (Fin.is_le _))
 
 end DuplexSponge
 
 end
-
-namespace DuplexSpongeFS.QueryBounds
-
-@[simp] lemma duplexOpQueryCount_zero (R p : ℕ) : duplexOpQueryCount R p 0 = 0 := rfl
-
-end DuplexSpongeFS.QueryBounds
-
-open OracleComp
-
-namespace DuplexSponge
-
-variable {U C : Type} [SpongeUnit U] [SpongeSize U] [SpongeState U C]
-
-/-- Squeezing makes at most one permutation call per requested output unit. -/
-theorem squeeze_isTotalQueryBound (sponge : DuplexSponge U C) (len : ℕ) :
-    IsTotalQueryBound (sponge.squeeze len) len := by
-  refine (squeeze_isTotalQueryBound_blocks sponge len).mono ?_
-  rw [Nat.div_le_iff_le_mul_add_pred (SpongeSize.R_pos U)]
-  have h := Nat.le_mul_of_pos_right len (SpongeSize.R_pos U)
-  rw [Nat.mul_comm]
-  omega
-
-end DuplexSponge

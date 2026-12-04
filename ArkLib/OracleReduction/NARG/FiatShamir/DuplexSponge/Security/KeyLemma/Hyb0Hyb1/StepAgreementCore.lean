@@ -9,7 +9,7 @@ public import
   ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.KeyLemma.Hyb0Hyb1.GhostInvariant
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Security.Proofs.Support.ProgramLogic.Relational.Joint
 public import VCVio.EvalDist.EvalDistEq
-public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Permutation.UniformRestriction
+public import ArkLib.Security.PermutationProgramming.UniformRestriction
 
 /-!
 # The coupling of a fresh permutation answer

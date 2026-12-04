@@ -641,6 +641,7 @@ public import ArkLib.Data.Domain.FftDomain.Ops
 public import ArkLib.Data.Domain.FftDomain.Subdomain
 public import ArkLib.Data.Domain.FftDomain.ToSubgroup
 public import ArkLib.Data.Equiv.FiberCycle
+public import ArkLib.Data.Equiv.VectorAppend
 public import ArkLib.Data.FieldTheory.BinaryAddSubgroup
 public import ArkLib.Data.FieldTheory.BinaryTrace
 public import ArkLib.Data.Fin.Basic
@@ -684,7 +685,6 @@ public import ArkLib.Data.Lattices.CyclotomicRing.NormBounds.MicciancioYoung
 public import ArkLib.Data.Lattices.CyclotomicRing.Norms
 public import ArkLib.Data.Lattices.CyclotomicRing.PowTwo
 public import ArkLib.Data.Lattices.CyclotomicRing.QuotientLift
-public import ArkLib.Data.Lattices.CyclotomicRing.Rq
 
 /-!
 # Generated ArkLib import chunk
