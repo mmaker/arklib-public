@@ -95,7 +95,9 @@ Here \(\DSFSCodecSoundnessBound\) is the codec-bias contribution; \(\theta_\star
 
 Fix a public-coin IP with nondegenerate rounds (\Cref{def:dsfs_nondegenerate_rounds}),
 a codec, and an injective salt encoding. All protocol and oracle spaces are finite.
-The IP has no external oracle access; the argument prover may use private randomness.
+The experiments displayed below specialize to an IP without external oracle access and allow
+the argument prover private randomness. More generally, the theorem allows a shared ambient
+oracle with a fixed stateless handler. Only the prover's sponge queries count toward its budget.
 Let \(\NARGVerifier\) and \(\NARGVerifier_{\mathsf{std}}\) be its DSFS and basic-FS
 verifiers. Use \(L\) and \(\DSFSCodecSoundnessBound\) from
 \Cref{def:dsfs_query_error,def:dsfs_main_lemma_bounds}.
@@ -185,6 +187,32 @@ the bad event on the combined trace, while the first and final transitions charg
 prover/verifier execution. In particular, the final transition must account for state
 inherited from the prover, not just fresh verifier queries. The hybrid analysis below
 explains these charges; no running-time bound for the transformations is asserted.
+
+\begin{lemma}[Main lemma with a single query budget]
+\label{lem:dsfs_main_lemma_simplified}
+In the experiments of \Cref{lem:dsfs_main_lemma}, suppose that on every execution the prover makes
+at most \(\PublicOracleQueryBound\) calls in total to \(\SpongeHash,\SpongePermutation,\SpongeInversePermutation\).
+The prover may choose its next call using private coins and earlier replies. The bound applies
+to the sum on each execution, even when different executions maximize different query counts.
+Then
+\[
+  \StatisticalDistance{\DSFSSymbol_{\NARGMaliciousProver}}{\mathsf{BasicFS}_{\NARGMaliciousProver}}
+  \leq \eta_{\star}^{\mathrm{total}}(\PublicOracleQueryBound,L).
+\]
+\lean{DuplexSpongeFS.KeyLemma.discreteTVDist_dsfs_canonicalFS_le_of_total_query_budget}
+\uses{lem:dsfs_main_lemma, lem:dsfs_error_envelope, def:counted_queries}
+\leanok
+\end{lemma}
+
+\begin{proof}
+Apply the triangle inequality along the four hybrids of \Cref{lem:dsfs_main_lemma},
+using their combined-budget estimates. The prover contributes at most
+\(\PublicOracleQueryBound\) sponge calls per execution. The verifier contributes at most
+\(L\) permutation calls and one hash call. The three collision terms and the codec-bias
+term sum to the bound in \Cref{lem:dsfs_error_envelope}.
+\uses{claim:dsfs_main_hyb0_hyb1, claim:dsfs_main_hyb1_hyb2, claim:dsfs_main_hyb2_hyb3, claim:dsfs_main_hyb3_hyb4}
+\leanok
+\end{proof}
 
 \input{oracle_reductions/dsfs/main-lemma-procedures}
 

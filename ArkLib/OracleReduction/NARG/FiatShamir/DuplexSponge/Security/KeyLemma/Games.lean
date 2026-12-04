@@ -405,12 +405,12 @@ def hybVerifierMessageImpl [instSampleable : SampleableType U]
 /-! ### DSFS-side handler for `Hyb_0` -/
 
 /-- **[CO25, §5.8]** Hyb_0. Sampler for the DSFS-side experiment carrier: draws one realization of
-`(h, p)` from the duplex-sponge oracle distribution `𝒟_𝔖` [CO25, Def. 4.3].  The carrier is
+`(h, p)` from the duplex-sponge oracle distribution `𝒟_𝔖` [CO25, Def. 4.2].  The carrier is
 held fixed by `hyb0Impl` for the entire game run. -/
 def hyb0Init : ProbComp (DuplexSpongeOracleFamily StmtIn U) :=
   DuplexSpongeOracleFamily.sample StmtIn U
 
-/-- **[CO25, §5.8]** Hyb_0 uses the Construction 4.4 implementation
+/-- **[CO25, §5.8]** Hyb_0 uses the Construction 4.3 implementation
 `DuplexSpongeOracleFamily.withOracle`.
 Ambient queries use the caller-supplied stateless `oSpecImpl`; sponge queries use
 `DuplexSpongeOracleFamily.answer`.
@@ -834,7 +834,7 @@ modules, downstream of these definitions. -/
 
 /-- **[CO25, Figure 4]** `Hyb_0` left-experiment distribution sampled via state-based evaluation
 (`simulateQ` with `StateT`): ambient `oSpec` answered by caller-supplied `oSpecImpl`,
-duplex-sponge oracle `(h, p, p⁻¹) ← 𝒟_𝔖(λ,n)` [CO25, Def. 4.3] sampled eagerly via
+duplex-sponge oracle `(h, p, p⁻¹) ← 𝒟_𝔖(λ,n)` [CO25, Def. 4.2] sampled eagerly via
 `DuplexSpongeOracleFamily.sample`. Line-4 trace map = D2STrace = `(φ⁻¹, ψ) ∘ StdTrace`.
 Samples `(h, p)` eagerly at game start rather than via a lazy random-oracle cache for `h`. -/
 def hyb0

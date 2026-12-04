@@ -91,8 +91,8 @@ single `StdTrace` pipeline (and its abort analysis) can use them without exposin
 predicate/function field. -/
 
 /-- Implements the deterministic inverse codec map `φ_i⁻¹ : Im(φ_i) → ℳ_{P,i}`.
-Because `φ_i` (via `instSerializeMessageInjective`) is strictly injective and the message domain
-is finite, we can invert the serialization computationally via brute-force search.
+This noncomputable definition searches a classical enumeration of the finite message space.
+Injectivity of `φ_i` gives a unique preimage on the image. Outside the image it returns `none`.
 -/
 noncomputable def decodeProverMessagePhiInv?
     (msgIdx : pSpec.MessageIdx)
