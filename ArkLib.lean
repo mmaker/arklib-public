@@ -845,6 +845,7 @@ public import ArkLib.Interactive.FiatShamir.DuplexSponge.ZeroKnowledge.Monitored
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.ZeroKnowledge.ProgrammedHonestSponge
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.ZeroKnowledge.ProgrammedSqueeze
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.ZeroKnowledge.ProgrammingRoute
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.ZeroKnowledge.ProverEquivalence
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.ZeroKnowledge.SecondHybrid
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.ZeroKnowledge.SecondHybridStatement
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.ZeroKnowledge.SimulatedGame

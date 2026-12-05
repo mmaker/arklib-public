@@ -491,7 +491,16 @@ theorem zkRealExp_tv_programmedHonestGame_le_bound {δ : Nat} (schedule : Static
     (witness : ∀ stmt, inputRelation.Witness stmt → WitIn stmt)
     (adv : ZKDistinguisher (ambient + duplexSpongeOracle StmtIn U) inputRelation
       (Proof U δ schedule.toProtocol) Output)
-    (world : StatefulOracle unifSpec ambient) (Q H : Nat)
+    (world : StatefulOracle unifSpec ambient)
+    {CompiledOut : Proof U δ schedule.toProtocol → Type}
+    {CompiledProverOut : Transcript plainRoles (Protocol.narg (Proof U δ schedule.toProtocol)) →
+      Type}
+    (C : NARG.Reduction (ambient + duplexSpongeOracle StmtIn U) StmtIn WitIn
+      (Proof U δ schedule.toProtocol) CompiledOut CompiledProverOut)
+    (hProof : FixedWorld.ProofGenerationAgree world (NARG.zkProofProgram C)
+      (fun stmt wit => runProverFromStart schedule codec (liftM (uniformSalt (U := U) δ))
+        stmt (R.prover stmt wit)))
+    (Q H : Nat)
     (hQ : adv.choose.IsQueryBoundP
       (fun q => publicPermutationQuery (ambient := ambient) (StmtIn := StmtIn) (U := U) q = true)
       Q)
@@ -499,13 +508,12 @@ theorem zkRealExp_tv_programmedHonestGame_le_bound {δ : Nat} (schedule : Static
       (liftM (uniformSalt (U := U) δ)) stmt (R.prover stmt wit)).IsQueryBoundP
         (fun q => q.isRight = true) H) :
     discreteTVDist
-      (zkRealExp (Reduction.duplexSpongeFiatShamir schedule R codec δ
-        (liftM (uniformSalt (U := U) δ))) (idealWorldWith world).toStatefulOracle witness adv)
+      (zkRealExp C (idealWorldWith world).toStatefulOracle witness adv)
       (FirstHybrid.programmedHonestGame schedule codec (liftM (uniformSalt (U := U) δ)) R
         witness adv world) ≤
       (Q : ℝ) / (Fintype.card U : ℝ) ^ (min δ (SpongeSize.R U)) +
         ((H * (2 * Q + H) : ℕ) : ℝ) / (Fintype.card U : ℝ) ^ (SpongeSize.C U) :=
-  FirstHybrid.zkRealExp_tv_programmedHonestGame_le schedule codec _ R witness adv world
+  FirstHybrid.zkRealExp_tv_programmedHonestGame_le schedule codec _ R witness adv world C hProof
     (by positivity) fun s hash =>
       hybridEndpoint_bad_toReal_le schedule codec R witness adv world Q H hQ hH hash s
 

@@ -107,7 +107,7 @@ run_cmd do
   unless (runVerifier forged).1.isNone do
     throwError "the verifier accepted the inverse-permutation response"
 
-/-! A schedule that ends with a challenge: the prover stops after its message, without
+/-! A schedule that ends with a challenge: the optimized prover stops after its message, without
 absorbing it or squeezing the trailing challenge, while the verifier recomputes that challenge. -/
 
 private def trailingSchedule : StaticProtocol := .message Word (.challenge Word .done)
@@ -156,8 +156,19 @@ run_cmd do
   let (out, trace) :=
     (simulateQ (privateImpl + publicImpl) (trailingCompiled.prover () ())).run #[]
   let proof := out.1
-  unless trace == #["hash", "salt", "forward"] do
-    throwError "the prover did not stop after its last message: {trace}"
+  unless trace == #["hash", "salt", "forward", "forward", "forward"] do
+    throwError "unexpected full-walk prover queries: {trace}"
+  let optimized := Reduction.duplexSpongeFiatShamirOptimized trailingSchedule
+    trailingSource trailingCodec 2 (liftM (ambient.query ()))
+  let (optimizedOut, optimizedTrace) :=
+    (simulateQ (privateImpl + publicImpl) (optimized.prover () ())).run #[]
+  unless optimizedTrace == #["hash", "salt", "forward"] do
+    throwError "unexpected optimized prover queries: {optimizedTrace}"
+  let optimizedProof := optimizedOut.1
+  let optimizedMessage : Word := optimizedProof.2.1
+  let message : Word := proof.2.1
+  unless optimizedProof.1 == proof.1 && optimizedMessage == message do
+    throwError "both provers must produce the same proof"
   let (accepted, verifierTrace) := runTrailingVerifier proof
   unless accepted.isSome && verifierTrace == #["hash", "forward", "forward", "forward"] do
     throwError "unexpected verifier result or queries: {verifierTrace}"
@@ -332,8 +343,9 @@ private theorem firstHybrid_bound {Output : Type}
       (FirstHybrid.programmedHonestGame schedule codec (liftM (uniformSalt 2)) maskedSource
         (fun _ w => w) adv (.ofStateless ambientImpl)) ≤ 29 / 128 := by
   have h := FirstHybridBound.zkRealExp_tv_programmedHonestGame_le_bound (δ := 2) schedule codec
-    maskedSource (fun _ w => w) adv (.ofStateless ambientImpl) 3
-    (rateBlocks UInt8 2 + honestBudget UInt8 schedule sizes) hQ
+    maskedSource (fun _ w => w) adv (.ofStateless ambientImpl) maskedCompiled
+    (fullWalk_proofGenerationAgree schedule codec maskedSource _ ambientImpl)
+    3 (rateBlocks UInt8 2 + honestBudget UInt8 schedule sizes) hQ
     fun stmt wit => HonestBudget.runProverFromStartTagged_bound schedule codec sizes hasSizes _
       stmt (maskedSource.prover stmt wit)
   have hH : rateBlocks UInt8 2 + honestBudget UInt8 schedule sizes = 5 := rfl

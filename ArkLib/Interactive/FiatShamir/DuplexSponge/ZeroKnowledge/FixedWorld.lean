@@ -106,6 +106,108 @@ theorem idealWorld_fixed_run [VCVCompatible StmtIn] [VCVCompatible U] [Decidable
     ProgrammableOracle.prod, idealWorld, StatefulOracle.prod]
   exact explicit_fixed_run world hash p program s
 
+open Interaction PFunctor FreeM Interaction.TwoParty.Lens in
+/-- Agreement of two honest proof generators on the proof and the ambient state seen by
+the rest of the real experiment, conditional on the sampled hash and permutation. -/
+def ProofGenerationAgree [VCVCompatible StmtIn] [VCVCompatible U] [DecidableEq U]
+    {WitIn : StmtIn → Type} {ProofType : Type} (world : StatefulOracle unifSpec ambient)
+    (prove₁ prove₂ : (stmt : StmtIn) → WitIn stmt →
+      OracleComp (unifSpec + (ambient + duplexSpongeOracle StmtIn U)) ProofType) : Prop :=
+  ∀ stmt wit hash p s,
+    (simulateQ (fixedWorldHandler world hash p) (prove₁ stmt wit)).run s =ᵈ
+      (simulateQ (fixedWorldHandler world hash p) (prove₂ stmt wit)).run s
+
+open Interaction PFunctor FreeM Interaction.TwoParty.Lens in
+/-- Execute a proof generator between the chooser and the second distinguishing stage. -/
+noncomputable def proofExperiment [VCVCompatible StmtIn] [VCVCompatible U] [DecidableEq U]
+    {WitIn : StmtIn → Type} {ProofType Output : Type}
+    {inputRelation : PromiseRelation StmtIn} (world : StatefulOracle unifSpec ambient)
+    (prove : (stmt : StmtIn) → WitIn stmt →
+      OracleComp (unifSpec + (ambient + duplexSpongeOracle StmtIn U)) ProofType)
+    (witness : ∀ stmt, inputRelation.Witness stmt → WitIn stmt)
+    (adv : NARG.ZKDistinguisher (ambient + duplexSpongeOracle StmtIn U)
+      inputRelation ProofType Output) : ProbComp (Option Output) :=
+  (idealWorldWith world).toStatefulOracle.experiment do
+    let ⟨⟨stmt, wit⟩, aux⟩ ← adv.choose
+    let proof ← prove stmt (witness stmt wit.val)
+    return some (← adv.distinguish aux proof)
+
+open Interaction PFunctor FreeM Interaction.TwoParty.Lens in
+/-- Unfold the real NARG experiment into its honest proof generator and the two adversarial
+stages. -/
+theorem zkRealExp_eq_proofExperiment [VCVCompatible StmtIn] [VCVCompatible U] [DecidableEq U]
+    {WitIn : StmtIn → Type} {ProofType Output : Type} {StmtOut : ProofType → Type}
+    {ProverOut : Transcript plainRoles (Protocol.narg ProofType) → Type}
+    {inputRelation : PromiseRelation StmtIn} (world : StatefulOracle unifSpec ambient)
+    (C : NARG.Reduction (ambient + duplexSpongeOracle StmtIn U) StmtIn WitIn
+      ProofType StmtOut ProverOut)
+    (witness : ∀ stmt, inputRelation.Witness stmt → WitIn stmt)
+    (adv : NARG.ZKDistinguisher (ambient + duplexSpongeOracle StmtIn U)
+      inputRelation ProofType Output) :
+    NARG.zkRealExp C (idealWorldWith world).toStatefulOracle witness adv =
+      proofExperiment world (NARG.zkProofProgram C) witness adv := by
+  simp only [NARG.zkRealExp, proofExperiment, StatefulOracle.experiment, simulateQ_bind,
+    simulateQ_pure]
+
+open Interaction PFunctor FreeM Interaction.TwoParty.Lens in
+/-- Agreement of the honest proof generators lifts through both adaptive adversarial stages. -/
+theorem proofExperiment_congr [VCVCompatible StmtIn] [VCVCompatible U] [DecidableEq U]
+    {WitIn : StmtIn → Type} {ProofType Output : Type}
+    {inputRelation : PromiseRelation StmtIn} (world : StatefulOracle unifSpec ambient)
+    {prove₁ prove₂ : (stmt : StmtIn) → WitIn stmt →
+      OracleComp (unifSpec + (ambient + duplexSpongeOracle StmtIn U)) ProofType}
+    (h : ProofGenerationAgree world prove₁ prove₂)
+    (witness : ∀ stmt, inputRelation.Witness stmt → WitIn stmt)
+    (adv : NARG.ZKDistinguisher (ambient + duplexSpongeOracle StmtIn U)
+      inputRelation ProofType Output) :
+    proofExperiment world prove₁ witness adv =ᵈ proofExperiment world prove₂ witness adv := by
+  unfold proofExperiment StatefulOracle.experiment StatefulOracle.runGame
+  refine EvalDistEq.bind_right _ fun ⟨s, hash, p⟩ => ?_
+  change world.State at s
+  have fixed (program : OracleComp (unifSpec + (ambient + duplexSpongeOracle StmtIn U))
+      (Option Output)) :
+      (simulateQ (idealWorldWith world).toStatefulOracle.withImports.impl
+        program).run' (s, hash, p) =
+      Prod.fst <$> (simulateQ (fixedWorldHandler world hash p) program).run s := by
+    have hr := congrArg (fun x : ProbComp (Option Output ×
+        (world.State × DuplexSpongeOracleFamily StmtIn U)) => Prod.fst <$> x)
+      (idealWorld_fixed_run world hash p program s)
+    calc
+      _ = Prod.fst <$> ((fun z => (z.1, z.2, hash, p)) <$>
+          (simulateQ (fixedWorldHandler world hash p) program).run s) := hr
+      _ = _ := by rw [Functor.map_map]
+  let whole (prove : (stmt : StmtIn) → WitIn stmt →
+      OracleComp (unifSpec + (ambient + duplexSpongeOracle StmtIn U)) ProofType) := do
+    let ⟨⟨stmt, wit⟩, aux⟩ ← adv.choose
+    let proof ← prove stmt (witness stmt wit.val)
+    return some (← adv.distinguish aux proof)
+  let impl := (idealWorldWith (StmtIn := StmtIn) (U := U) world).toStatefulOracle.withImports.impl
+  change (simulateQ impl (whole prove₁)).run' (s, hash, p) =ᵈ
+    (simulateQ impl (whole prove₂)).run' (s, hash, p)
+  rw [fixed, fixed]
+  let handler := fixedWorldHandler world hash p
+  let execute (prove : (stmt : StmtIn) → WitIn stmt →
+      OracleComp (unifSpec + (ambient + duplexSpongeOracle StmtIn U)) ProofType) := do
+    let ⟨⟨⟨stmt, wit⟩, aux⟩, st⟩ ← (simulateQ handler adv.choose).run s
+    let ⟨proof, st'⟩ ← (simulateQ handler (prove stmt (witness stmt wit.val))).run st
+    return some (← (simulateQ handler (adv.distinguish aux proof)).run' st')
+  have run_whole prove : Prod.fst <$> (simulateQ handler (whole prove)).run s =
+      execute prove := by
+    simp only [whole, execute, simulateQ_bind, simulateQ_pure]
+    rw [StateT.run_bind, _root_.map_bind]
+    apply bind_congr
+    intro ⟨⟨⟨stmt, wit⟩, aux⟩, st⟩
+    rw [StateT.run_bind, _root_.map_bind]
+    apply bind_congr
+    intro ⟨proof, st'⟩
+    rw [StateT.run_bind, _root_.map_bind, StateT.run'_eq, bind_map_left]
+    rfl
+  change Prod.fst <$> (simulateQ handler (whole prove₁)).run s =ᵈ
+    Prod.fst <$> (simulateQ handler (whole prove₂)).run s
+  rw [run_whole, run_whole]
+  refine EvalDistEq.bind_right _ fun ⟨⟨⟨stmt, wit⟩, aux⟩, st⟩ => ?_
+  exact (h stmt (witness stmt wit.val) hash p st).bind_left _
+
 end Interactive.DuplexSponge.FixedWorld
 
 /-!

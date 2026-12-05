@@ -13,9 +13,9 @@ public import ArkLib.Interactive.NonInteractive.Basic
 # Duplex-sponge Fiat–Shamir compiler
 
 The compiler of [CO25, Construction 4.3] for reductions over static protocols. The proof contains
-a public salt and an interaction path. The proof-only prover stops after the last message; the
-verifier completes the path with the sponge runner and applies the source verifier to the
-resulting view.
+a public salt and an interaction path. The prover runs every round and retains its output
+locally. The verifier reconstructs the transcript and applies the source verifier to the
+resulting view. The optimized prover executes the rounds needed to produce the proof.
 
 ## References
 
@@ -84,6 +84,34 @@ def runProverSponge : (schedule : StaticProtocol) →
       let path ← runProverSponge tail (codec.child ()) (continuations challenge) next
       pure ⟨⟨⟩, path⟩
 
+/-- Run every round and retain the prover's local result. Absorb a message whenever a later
+challenge needs it. -/
+def runFullProverSponge : (schedule : StaticProtocol) → (codec : Codec schedule.toProtocol U) →
+    {ProverOut : Transcript plainRoles schedule.toProtocol → Type} →
+    Prover plainRoles (unifSpec + ambient) schedule.toProtocol ProverOut →
+    CanonicalDuplexSponge U →
+    OracleComp (unifSpec + (ambient + duplexSpongeOracle StmtIn U))
+      ((tr : Transcript plainRoles schedule.toProtocol) × ProverOut tr)
+  | .done, _, _, prover, _ => do
+    let out ← liftAmbient prover
+    pure ⟨⟨⟩, out⟩
+  | .message X tail, codec, _, prover, sponge => do
+    let ⟨message, nextProver⟩ ← liftAmbient prover
+    let root : MessageNode (StaticProtocol.message X tail).toProtocol := ⟨.inl (), rfl⟩
+    let next ← if tail.challengeCount > 0 then
+      liftForwardPermutation (sponge.absorb (codec.encode root message).toList)
+    else pure sponge
+    let ⟨tr, out⟩ ← runFullProverSponge tail (codec.child message) nextProver next
+    pure ⟨⟨message, tr⟩, out⟩
+  | .challenge C tail, codec, _, prover, sponge => do
+    let continuations ← liftAmbient prover
+    let root : ChallengeNode plainRoles (StaticProtocol.challenge C tail).toProtocol :=
+      ⟨.inl (), rfl⟩
+    let (encoded, next) ← liftForwardPermutation (sponge.squeeze (codec.challengeSize root))
+    let challenge := codec.decode root encoded
+    let ⟨tr, out⟩ ← runFullProverSponge tail (codec.child ()) (continuations challenge) next
+    pure ⟨⟨challenge, tr⟩, out⟩
+
 /-- Initialize the sponge, draw one salt, and run the source prover. -/
 def runProverFromStart {δ : Nat} (schedule : StaticProtocol)
     (codec : Codec schedule.toProtocol U)
@@ -123,8 +151,8 @@ def Verifier.duplexSpongeFiatShamir (V : Verifier ambient protocol StmtIn StmtOu
       (h := OracleQuery.subSpec_right_add_right_add_of_subSpec
         (h := OracleQuery.subSpec_add_left)))
 
-/-- Compile an interaction reduction into a salted one-message duplex-sponge reduction. -/
-def Reduction.duplexSpongeFiatShamir
+/-- Compile with the optimized prover, running the rounds needed to produce the proof. -/
+def Reduction.duplexSpongeFiatShamirOptimized
     {WitIn : StmtIn → Type}
     (schedule : StaticProtocol)
     {StmtOut : Path schedule.toProtocol → Type}
@@ -138,6 +166,26 @@ def Reduction.duplexSpongeFiatShamir
   prover stmt wit := do
     let proof ← runProverFromStart schedule codec sampleSalt stmt (R.prover stmt wit)
     pure ⟨proof, pure ()⟩
+  verifier := Interactive.DuplexSponge.Verifier.duplexSpongeFiatShamir R.verifier codec δ
+
+/-- The reduction sends the same salt and prover-message path and retains the source output
+locally. -/
+def Reduction.duplexSpongeFiatShamir {WitIn : StmtIn → Type}
+    (schedule : StaticProtocol) {StmtOut : Path schedule.toProtocol → Type}
+    {ProverOut : Transcript plainRoles schedule.toProtocol → Type}
+    (R : Interactive.Reduction ambient schedule.toProtocol StmtIn WitIn StmtOut ProverOut)
+    (codec : Codec schedule.toProtocol U) (δ : Nat)
+    (sampleSalt : OracleComp (unifSpec + ambient) (Vector U δ)) :
+    NARG.Reduction (ambient + duplexSpongeOracle StmtIn U) StmtIn WitIn
+      (Proof U δ schedule.toProtocol) (fun proof => StmtOut proof.2)
+      (fun tr => (view : PlainView schedule.toProtocol (Protocol.narg.pathEquiv tr.path).2) ×
+        ProverOut view.1) where
+  prover stmt wit := do
+    let sponge0 ← liftM (DuplexSponge.start stmt)
+    let salt ← liftAmbient sampleSalt
+    let sponge ← liftForwardPermutation (sponge0.absorb salt.toList)
+    let ⟨tr, out⟩ ← runFullProverSponge schedule codec (R.prover stmt wit) sponge
+    pure ⟨(salt, tr.path), pure ⟨toPlainView _ tr, out⟩⟩
   verifier := Interactive.DuplexSponge.Verifier.duplexSpongeFiatShamir R.verifier codec δ
 
 end Interactive.DuplexSponge

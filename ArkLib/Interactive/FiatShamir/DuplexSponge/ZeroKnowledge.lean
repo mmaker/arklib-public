@@ -7,6 +7,7 @@ module
 
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.ZeroKnowledge.FirstHybridBound
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.ZeroKnowledge.HonestBudget
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.ZeroKnowledge.ProverEquivalence
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.ZeroKnowledge.SecondHybrid
 
 /-!
@@ -15,7 +16,8 @@ public import ArkLib.Interactive.FiatShamir.DuplexSponge.ZeroKnowledge.SecondHyb
 `Reduction.duplexSpongeFiatShamir_zeroKnowledgeWith` is adapted from [CO25, Theorem 7.1]. If a
 reduction over a static schedule is honest-verifier zero knowledge, then its duplex-sponge
 Fiat–Shamir compilation with a uniform salt is adaptively zero knowledge, with the simulator
-`zkSimulator`. The proof goes through the programmed honest game. The first hybrid,
+`zkSimulator`. The full-walk prover agrees with the proof generator used for permutation
+programming on the proof and ambient state. The first hybrid,
 `FirstHybridBound.zkRealExp_tv_programmedHonestGame_le_bound`, bounds the real game against it by
 salt guessing and capacity collisions. The second,
 `SecondHybrid.programmedHonestGame_tv_zkSimExp_le`, bounds it against the simulated game by the
@@ -78,7 +80,8 @@ simulator `zkSimulator`, against every distinguisher whose chooser, and whose ch
 by its second stage, make at most `Q` public permutation queries, forward or inverse. The error is
 `zeroKnowledgeError U δ Q H hvzkError bias.total` with
 `H = rateBlocks U δ + honestBudget U schedule sizes`; only the chooser's queries enter it. -/
-theorem Reduction.duplexSpongeFiatShamir_zeroKnowledgeWith {δ : Nat} (schedule : StaticProtocol)
+theorem Reduction.duplexSpongeFiatShamir_zeroKnowledgeWith {δ : Nat}
+    (schedule : StaticProtocol)
     (codec : Codec schedule.toProtocol U) (sampler : ChallengeSampler schedule.toProtocol codec)
     [∀ c, SampleableType (challengeSpec plainRoles schedule.toProtocol c)]
     {WitIn : StmtIn → Type} {StmtOut : Path schedule.toProtocol → Type}
@@ -95,7 +98,8 @@ theorem Reduction.duplexSpongeFiatShamir_zeroKnowledgeWith {δ : Nat} (schedule 
     (hrounds : NondegenerateRounds schedule codec)
     (sizes : schedule.Sizes) (hsizes : Codec.HasSizes schedule codec sizes) (Q : Nat) :
     NARG.zeroKnowledgeWith
-      (Reduction.duplexSpongeFiatShamir schedule R codec δ (liftM (uniformSalt (U := U) δ)))
+      (Reduction.duplexSpongeFiatShamir schedule R codec δ
+        (liftM (uniformSalt (U := U) δ)))
       (idealWorldWith (StmtIn := StmtIn) (U := U) (StatefulOracle.ofStateless ambImpl))
       inputRelation witness
       (fun q => publicPermutationQuery (ambient := ambient) (StmtIn := StmtIn) (U := U) q = true)
@@ -107,7 +111,8 @@ theorem Reduction.duplexSpongeFiatShamir_zeroKnowledgeWith {δ : Nat} (schedule 
   apply ENNReal.ofReal_le_ofReal
   let world := StatefulOracle.ofStateless (spec := ambient) ambImpl
   have hfirst := FirstHybridBound.zkRealExp_tv_programmedHonestGame_le_bound schedule codec
-    R witness adv world Q (rateBlocks U δ + honestBudget U schedule sizes) hbound.1
+    R witness adv world _ (fullWalk_proofGenerationAgree schedule codec R _ ambImpl)
+    Q (rateBlocks U δ + honestBudget U schedule sizes) hbound.1
     fun stmt wit => HonestBudget.runProverFromStartTagged_bound schedule codec sizes hsizes
       _ stmt (R.prover stmt wit)
   have hsecond := SecondHybrid.programmedHonestGame_tv_zkSimExp_le schedule codec sampler
@@ -130,5 +135,39 @@ theorem Reduction.duplexSpongeFiatShamir_zeroKnowledgeWith {δ : Nat} (schedule 
     linarith
   · rw [min_eq_right hle]
     linarith
+
+/-- **[CO25, Theorem 7.1]** Adaptive zero knowledge of the optimized prover, derived from the
+full-walk theorem by agreement of the real experiments. -/
+theorem Reduction.duplexSpongeFiatShamirOptimized_zeroKnowledgeWith {δ : Nat}
+    (schedule : StaticProtocol)
+    (codec : Codec schedule.toProtocol U) (sampler : ChallengeSampler schedule.toProtocol codec)
+    [∀ c, SampleableType (challengeSpec plainRoles schedule.toProtocol c)]
+    {WitIn : StmtIn → Type} {StmtOut : Path schedule.toProtocol → Type}
+    {ProverOut : Transcript plainRoles schedule.toProtocol → Type}
+    (R : Interactive.Reduction ambient schedule.toProtocol StmtIn WitIn StmtOut ProverOut)
+    (inputRelation : PromiseRelation StmtIn)
+    (witness : ∀ stmt, inputRelation.Witness stmt → WitIn stmt)
+    (ambImpl : QueryImpl ambient ProbComp)
+    (viewSimulator : HonestVerifierSimulator StmtIn schedule.toProtocol) (hvzkError : ℝ≥0)
+    (hvzk : R.hvzkWith (StatefulOracle.ofStateless ambImpl) inputRelation witness viewSimulator
+      (fun _ => (hvzkError : ℝ≥0∞)))
+    [SampleableType U] (bias : Codec.PositionBias schedule codec)
+    (hsampler : ProgrammedHonestSponge.SamplesUniformPreimages codec sampler)
+    (hrounds : NondegenerateRounds schedule codec)
+    (sizes : schedule.Sizes) (hsizes : Codec.HasSizes schedule codec sizes) (Q : Nat) :
+    NARG.zeroKnowledgeWith
+      (Reduction.duplexSpongeFiatShamirOptimized schedule R codec δ
+        (liftM (uniformSalt (U := U) δ)))
+      (idealWorldWith (StmtIn := StmtIn) (U := U) (StatefulOracle.ofStateless ambImpl))
+      inputRelation witness
+      (fun q => publicPermutationQuery (ambient := ambient) (StmtIn := StmtIn) (U := U) q = true)
+      Q (zkSimulator schedule.toProtocol codec sampler (uniformSalt δ)
+        (StatefulOracle.ofStateless ambImpl) viewSimulator)
+      (ENNReal.ofReal (zeroKnowledgeError U δ Q
+        (rateBlocks U δ + honestBudget U schedule sizes) hvzkError bias.total)) := by
+  apply (zeroKnowledgeWith_fullWalk_iff schedule codec R (liftM (uniformSalt (U := U) δ))
+    ambImpl inputRelation witness _ Q _ _).mp
+  exact Reduction.duplexSpongeFiatShamir_zeroKnowledgeWith schedule codec sampler R
+    inputRelation witness ambImpl viewSimulator hvzkError hvzk bias hsampler hrounds sizes hsizes Q
 
 end Interactive.DuplexSponge

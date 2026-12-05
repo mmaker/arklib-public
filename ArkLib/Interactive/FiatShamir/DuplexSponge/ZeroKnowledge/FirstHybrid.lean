@@ -18,65 +18,6 @@ programmed honest game. Their distance is at most the probability of a bad dual 
 @[expose] public section
 
 /-!
-## The eager real endpoint and the NARG experiment
-
-The NARG proof-only prover for the compiler is exactly `runProverFromStart`.
--/
-
-namespace Interactive.DuplexSponge.FirstHybrid
-
-open Interaction PFunctor FreeM Interaction.TwoParty.Lens OracleComp OracleSpec Oracle
-
-variable {ι StmtIn U : Type} {ambient : OracleSpec ι}
-  [SpongeUnit U] [SpongeSize U]
-
-/-- The NARG real-game proof program computes the original salted proof. -/
-private theorem zkProofProgram_compiled {δ : Nat} (schedule : StaticProtocol)
-    (codec : Codec schedule.toProtocol U)
-    (sampleSalt : OracleComp (unifSpec + ambient) (Vector U δ))
-    {WitIn : StmtIn → Type} {StmtOut : Path schedule.toProtocol → Type}
-    {ProverOut : Transcript plainRoles schedule.toProtocol → Type}
-    (R : Interactive.Reduction ambient schedule.toProtocol StmtIn WitIn StmtOut ProverOut)
-    (stmt : StmtIn) (wit : WitIn stmt) :
-    Interactive.NARG.zkProofProgram
-      (Reduction.duplexSpongeFiatShamir schedule R codec δ sampleSalt) stmt wit =
-    runProverFromStart schedule codec sampleSalt stmt (R.prover stmt wit) := by
-  simp [Interactive.NARG.zkProofProgram, Reduction.duplexSpongeFiatShamir]
-
-/-- The public NARG real experiment executes the same program as the generic source
-endpoint, including the second distinguishing stage. -/
-private theorem zkRealExp_compiled [VCVCompatible StmtIn] [VCVCompatible U] [DecidableEq U]
-    {δ : Nat} (schedule : StaticProtocol)
-    (codec : Codec schedule.toProtocol U)
-    (sampleSalt : OracleComp (unifSpec + ambient) (Vector U δ))
-    {WitIn : StmtIn → Type} {StmtOut : Path schedule.toProtocol → Type}
-    {ProverOut : Transcript plainRoles schedule.toProtocol → Type}
-    (R : Interactive.Reduction ambient schedule.toProtocol StmtIn WitIn StmtOut ProverOut)
-    {inputRelation : PromiseRelation StmtIn}
-    (witness : ∀ stmt, inputRelation.Witness stmt → WitIn stmt)
-    {Output : Type}
-    (adv : Interactive.NARG.ZKDistinguisher
-      (ambient + duplexSpongeOracle StmtIn U) inputRelation
-      (Proof U δ schedule.toProtocol) Output)
-    (world : StatefulOracle unifSpec ambient) :
-    Interactive.NARG.zkRealExp
-      (Reduction.duplexSpongeFiatShamir schedule R codec δ sampleSalt)
-      (idealWorldWith world).toStatefulOracle witness adv =
-    some <$> ((idealWorldWith world).toStatefulOracle.experiment
-      (do
-        let ⟨⟨stmt, wit⟩, aux⟩ ← adv.choose
-        let proof ← runProverFromStart schedule codec sampleSalt stmt
-          (R.prover stmt (witness stmt wit.val))
-        adv.distinguish aux proof)) := by
-  simp only [Interactive.NARG.zkRealExp, StatefulOracle.experiment,
-    StatefulOracle.runGame, simulateQ_bind, zkProofProgram_compiled]
-  simp only [StateT.run'_eq, map_eq_bind_pure_comp, StateT.run_bind,
-    StateT.run_pure, bind_assoc, Function.comp_apply]
-  rfl
-
-end Interactive.DuplexSponge.FirstHybrid
-
-/-!
 ## Outer sampling law for the shared eager real endpoint
 
 The ideal world initializes the ambient state and samples an independent public hash and
@@ -409,7 +350,7 @@ noncomputable def programmedHonestGame {δ : Nat} (schedule : StaticProtocol)
   FirstHybrid.distinguishAfter world hash adv z
 
 /-- The real game is the eager real endpoint followed by the common second stage. -/
-private theorem zkRealExp_eq_eagerReal {δ : Nat} (schedule : StaticProtocol)
+private theorem proofExperiment_eq_eagerReal {δ : Nat} (schedule : StaticProtocol)
     (codec : Codec schedule.toProtocol U)
     (sampleSalt : OracleComp (unifSpec + ambient) (Vector U δ))
     {WitIn : StmtIn → Type} {StmtOut : Path schedule.toProtocol → Type}
@@ -420,15 +361,32 @@ private theorem zkRealExp_eq_eagerReal {δ : Nat} (schedule : StaticProtocol)
     (adv : ZKDistinguisher (ambient + duplexSpongeOracle StmtIn U) inputRelation
       (Proof U δ schedule.toProtocol) Output)
     (world : StatefulOracle unifSpec ambient) :
-    zkRealExp (Reduction.duplexSpongeFiatShamir schedule R codec δ sampleSalt)
-      (idealWorldWith world).toStatefulOracle witness adv =
+    FixedWorld.proofExperiment world
+      (fun stmt wit => runProverFromStart schedule codec sampleSalt stmt (R.prover stmt wit))
+      witness adv =
     (do
       let s ← world.init
       let hash ← duplexSpongeHashOracleDistribution StmtIn U
       let z ← Endpoints.eagerRealWithAux (FixedWorld.auxImpl world)
         (honestCore schedule codec sampleSalt R witness adv world hash s)
       FirstHybrid.distinguishAfter world hash adv z) := by
-  rw [FirstHybrid.zkRealExp_compiled]
+  have map_some (program : OracleComp (unifSpec + (ambient + duplexSpongeOracle StmtIn U))
+      Output) : (idealWorldWith world).toStatefulOracle.experiment
+        (some <$> program) = some <$> (idealWorldWith world).toStatefulOracle.experiment program :=
+    by simp [StatefulOracle.experiment, StatefulOracle.runGame, simulateQ_map, StateT.run'_eq,
+      StateT.run_map, Functor.map_map, _root_.map_bind]
+  unfold FixedWorld.proofExperiment
+  rw [show (do
+      let ⟨⟨stmt, wit⟩, aux⟩ ← adv.choose
+      let proof ← runProverFromStart schedule codec sampleSalt stmt
+        (R.prover stmt (witness stmt wit.val))
+      return some (← adv.distinguish aux proof) :
+        OracleComp (unifSpec + (ambient + duplexSpongeOracle StmtIn U)) (Option Output)) =
+      some <$> (do
+        let ⟨⟨stmt, wit⟩, aux⟩ ← adv.choose
+        let proof ← runProverFromStart schedule codec sampleSalt stmt
+          (R.prover stmt (witness stmt wit.val))
+        adv.distinguish aux proof) by simp [map_eq_bind_pure_comp], map_some]
   have hprog : (do
       let ⟨⟨stmt, wit⟩, aux⟩ ← adv.choose
       let proof ← runProverFromStart schedule codec sampleSalt stmt
@@ -459,9 +417,9 @@ private theorem zkRealExp_eq_eagerReal {δ : Nat} (schedule : StaticProtocol)
   simp only [simulateQ_bind, StateT.run_bind, ProgrammingRoute.public_roundtrip,
     _root_.map_bind, Functor.map_map, StateT.run'_eq]
 
-/-- The first hybrid transition: the real game and the programmed honest game differ by
-at most a uniform bound on the probability of a bad dual table, for every ambient state and
-statement hash. -/
+/-- The real game and the programmed honest game differ by at most a uniform bound on a
+bad dual table, provided the compiler's proof generator agrees with the tagged prover's real
+execution on the proof and ambient state. -/
 theorem zkRealExp_tv_programmedHonestGame_le {δ : Nat} (schedule : StaticProtocol)
     (codec : Codec schedule.toProtocol U)
     (sampleSalt : OracleComp (unifSpec + ambient) (Vector U δ))
@@ -472,14 +430,27 @@ theorem zkRealExp_tv_programmedHonestGame_le {δ : Nat} (schedule : StaticProtoc
     (witness : ∀ stmt, inputRelation.Witness stmt → WitIn stmt)
     (adv : ZKDistinguisher (ambient + duplexSpongeOracle StmtIn U) inputRelation
       (Proof U δ schedule.toProtocol) Output)
-    (world : StatefulOracle unifSpec ambient) {ε : ℝ} (hε : 0 ≤ ε)
+    (world : StatefulOracle unifSpec ambient)
+    {CompiledOut : Proof U δ schedule.toProtocol → Type}
+    {CompiledProverOut : Transcript plainRoles (Protocol.narg (Proof U δ schedule.toProtocol)) →
+      Type}
+    (C : NARG.Reduction (ambient + duplexSpongeOracle StmtIn U) StmtIn WitIn
+      (Proof U δ schedule.toProtocol) CompiledOut CompiledProverOut)
+    (hProof : FixedWorld.ProofGenerationAgree world (NARG.zkProofProgram C)
+      (fun stmt wit => runProverFromStart schedule codec sampleSalt stmt (R.prover stmt wit)))
+    {ε : ℝ} (hε : 0 ≤ ε)
     (hbad : ∀ s hash, (Pr{let z ← (hybridEndpoint schedule codec sampleSalt R witness adv world
       hash s)}[¬KilledMass.Good z.1.2]).toReal ≤ ε) :
     discreteTVDist
-      (zkRealExp (Reduction.duplexSpongeFiatShamir schedule R codec δ sampleSalt)
-        (idealWorldWith world).toStatefulOracle witness adv)
+      (zkRealExp C (idealWorldWith world).toStatefulOracle witness adv)
       (programmedHonestGame schedule codec sampleSalt R witness adv world) ≤ ε := by
-  rw [zkRealExp_eq_eagerReal, discreteTVDist.comm]
+  rw [FixedWorld.zkRealExp_eq_proofExperiment]
+  have hre := FixedWorld.proofExperiment_congr world hProof witness adv
+  refine (discreteTVDist.triangle _ (FixedWorld.proofExperiment world
+    (fun stmt wit => runProverFromStart schedule codec sampleSalt stmt (R.prover stmt wit))
+    witness adv) _).trans ?_
+  rw [discreteTVDist.eq_zero_of_evalDistEq hre, zero_add,
+    proofExperiment_eq_eagerReal, discreteTVDist.comm]
   let : MeasurableSpace (Option Output) := ⊤
   change measureTVDist _ _ ≤ ε
   refine measureTVDist_bind_left_le_of_forall_le _ _ _ hε fun s => ?_
