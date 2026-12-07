@@ -5,7 +5,7 @@ Authors: Chung Thai Nguyen, Yuxi Zheng, Michele Orrù
 -/
 module
 
-public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Construction
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Optimized.Construction
 public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.Completeness.ReferenceExecution
 public import VCVio.OracleComp.EvalDist.DiscreteTVDistBind
 public import VCVio.EvalDist.EvalDistEq
@@ -205,11 +205,11 @@ theorem processRound_then_remainingProverMessages (P : Prover oSpec StmtIn WitIn
     (sponge : CanonicalDuplexSponge U) (state : P.PrvState j.castSucc)
     (event : pSpec.Messages → Prop) :
     Pr{let x ← simulateQ (ScheduledExecution.interp a f) (do
-        let result ← P.processRoundDSFS j (pure (messages, sponge, state))
+        let result ← P.processRoundDSFSOptimized j (pure (messages, sponge, state))
         remainingProverMessages P j.succ result.1 result.2.1 result.2.2)}[event x] =
     Pr{let x ← simulateQ (ScheduledExecution.interp a f)
         (remainingProverMessages P j.castSucc messages sponge state)}[event x] := by
-  simp only [Prover.processRoundDSFS, pure_bind]
+  simp only [Prover.processRoundDSFSOptimized, pure_bind]
   split
   · rename_i hd
     rw [remainingProverMessages_proverMessage P j hd]
@@ -242,27 +242,27 @@ theorem runToRound_then_remainingProverMessages (P : Prover oSpec StmtIn WitIn B
     (i : Fin (n + 1)) (hi : i ≤ proverMessageEnd pSpec) (sponge : CanonicalDuplexSponge U)
     (initialPrvState : P.PrvState 0) (event : pSpec.Messages → Prop) :
     Pr{let x ← simulateQ (ScheduledExecution.interp a f) (do
-        let result ← P.runToRoundDSFS i hi sponge initialPrvState
+        let result ← P.runToRoundDSFSOptimized i hi sponge initialPrvState
         remainingProverMessages P i result.1 result.2.1 result.2.2)}[event x] =
     Pr{let x ← simulateQ (ScheduledExecution.interp a f)
         (remainingProverMessages P 0 default sponge initialPrvState)}[event x] := by
   induction i using Fin.induction with
-  | zero => simp only [Prover.runToRoundDSFS, Fin.induction_zero, pure_bind]
+  | zero => simp only [Prover.runToRoundDSFSOptimized, Fin.induction_zero, pure_bind]
   | succ j ih =>
     have hprev := (Fin.castSucc_le_succ j).trans hi
     rw [← ih hprev]
     have h := prEvent_bind_congr
       (simulateQ (ScheduledExecution.interp a f)
-        (P.runToRoundDSFS j.castSucc hprev sponge initialPrvState))
+        (P.runToRoundDSFSOptimized j.castSucc hprev sponge initialPrvState))
       (fun result => simulateQ (ScheduledExecution.interp a f) (do
-        let next ← P.processRoundDSFS j (pure result)
+        let next ← P.processRoundDSFSOptimized j (pure result)
         remainingProverMessages P j.succ next.1 next.2.1 next.2.2))
       (fun result => simulateQ (ScheduledExecution.interp a f)
         (remainingProverMessages P j.castSucc result.1 result.2.1 result.2.2))
       event event (fun result =>
         processRound_then_remainingProverMessages P a f j result.1 result.2.1 result.2.2 event)
-    simpa only [Prover.runToRoundDSFS, Fin.induction_succ,
-      Prover.processRoundDSFS, simulateQ_bind, bind_assoc, pure_bind] using h
+    simpa only [Prover.runToRoundDSFSOptimized, Fin.induction_succ,
+      Prover.processRoundDSFSOptimized, simulateQ_bind, bind_assoc, pure_bind] using h
 
 /-- At the last prover message, the prefix already contains the complete NARG message tuple. -/
 theorem runDSFS_eq_remainingProverMessages (P : Prover oSpec StmtIn WitIn Bool Unit pSpec)
@@ -271,10 +271,10 @@ theorem runDSFS_eq_remainingProverMessages (P : Prover oSpec StmtIn WitIn Bool U
     (sponge : CanonicalDuplexSponge U) (initialPrvState : P.PrvState 0)
     (event : pSpec.Messages → Prop) :
     Pr{let x ← simulateQ (ScheduledExecution.interp a f)
-        (P.runDSFS sponge initialPrvState)}[event x] =
+        (P.runDSFSOptimized sponge initialPrvState)}[event x] =
     Pr{let x ← simulateQ (ScheduledExecution.interp a f)
         (remainingProverMessages P 0 default sponge initialPrvState)}[event x] := by
-  unfold Prover.runDSFS
+  unfold Prover.runDSFSOptimized
   rw [← runToRound_then_remainingProverMessages P a f (proverMessageEnd pSpec) le_rfl]
   simp only [simulateQ_bind, simulateQ_map, prEvent_norm]
   simp only [map_eq_bind_pure_comp, Function.comp_def]
@@ -307,14 +307,14 @@ theorem proof_prover_messages (P : Prover oSpec StmtIn WitIn Bool Unit pSpec)
     (δ : ℕ) (sampleSalt : OracleComp oSpec (Vector U δ)) (stmt : StmtIn) (wit : WitIn)
     (event : DSFSTypedNARGString (pSpec := pSpec) (U := U) δ → Prop) :
     Pr{let x ← (simulateQ (ScheduledExecution.interp a f) (do
-        let result ← (P.duplexSpongeFiatShamir δ sampleSalt).sendMessage ⟨0, rfl⟩
-          ((P.duplexSpongeFiatShamir δ sampleSalt).input (stmt, wit))
+        let result ← (P.duplexSpongeFiatShamirOptimized δ sampleSalt).sendMessage ⟨0, rfl⟩
+          ((P.duplexSpongeFiatShamirOptimized δ sampleSalt).input (stmt, wit))
         pure result.1))}[event x] =
     Pr{let x ← (simulateQ (ScheduledExecution.interp a f) (do
         let salt ← sampleSalt
         let result ← referenceRunDSFSSalted P salt (Fin.last n) stmt (P.input (stmt, wit))
         pure (salt, result.1)))}[event x] := by
-  simp only [Prover.duplexSpongeFiatShamir, Prover.generateDSFSPayload,
+  simp only [Prover.duplexSpongeFiatShamirOptimized, Prover.generateDSFSPayloadOptimized,
     bind_assoc, pure_bind, simulateQ_bind, simulateQ_pure,
     ScheduledExecution.interp_start]
   change _ = prEvent
