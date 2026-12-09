@@ -107,7 +107,9 @@ home_page/            site assets and assembled website root
   target when both handlers need lifting into a third monad. The lemmas `QueryImpl.add_lift_right`
   and `QueryImpl.add_lift_left` normalize the inferred lifts for existing sum lemmas.
   `DuplexSponge/` holds the ideal overwrite-duplex sponge and its hash and permutation oracles,
-  shared by the legacy and interaction-layer DSFS compilers.
+  shared by the legacy and interaction-layer DSFS compilers. Its trace index, BackTrack and
+  LookAhead scans, and pending rate cache also live here; protocol-dependent parsing and
+  oracle-program transformations belong to `Interactive/FiatShamir/DuplexSponge/Soundness/`.
   These modules import neither interaction layer. The `NARG.lean` and `ZeroKnowledge.lean` tests
   in `ArkLibTest/NonInteractiveArgument/` exercise this boundary, and
   `ArkLibTest/OracleReduction/NARG/Adapter.lean` tests the adapters.

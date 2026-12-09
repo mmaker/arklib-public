@@ -45,7 +45,7 @@ variable [DecidableEq StmtIn] [DecidableEq U] [Fintype U]
 
 /-- An output event of the game run with the lazy ideal sponge is bounded by the same event, or a
 capacity collision in the final table, in the challenge-word game with uniform words. -/
-theorem prEvent_playGame_lazy_le_playWordGame (codec : Codec protocol U)
+theorem prEvent_playGame_lazy_le_playWordGame (codec : Codec protocol U) [Codec.MessageParser codec]
     (world : StatefulOracle unifSpec ambient) {α : Type}
     (program : OracleComp (unifSpec + (ambient + duplexSpongeOracle StmtIn U)) α)
     (P : α → Prop) :
@@ -65,7 +65,7 @@ program in the ideal world `idealWorldWith world` is bounded by the same event, 
 collision, in the challenge-word game run on the soundness core `dsfsSoundnessCore V codec adv`. -/
 theorem prEvent_soundnessProgram_le_playWordGame [VCVCompatible StmtIn] [VCVCompatible U]
     {StmtOut : Type} (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
-    (codec : Codec protocol U) (world : StatefulOracle unifSpec ambient)
+    (codec : Codec protocol U) [Codec.MessageParser codec] (world : StatefulOracle unifSpec ambient)
     {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) → Type}
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ protocol)) ProverOut)

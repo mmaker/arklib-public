@@ -70,7 +70,7 @@ def playGame {α σ : Type} (ambientWorld : StatefulOracle unifSpec ambient)
 variable [DecidableEq StmtIn] [DecidableEq U] {δ : Nat} {protocol : Protocol}
 
 /-- Interpret the simulator's source oracles with a stateful source handler. -/
-noncomputable def simulatorWith {τ : Type} (codec : Codec protocol U)
+noncomputable def simulatorWith {τ : Type} (codec : Codec protocol U) [Codec.MessageParser codec]
     [∀ n, SampleableType (Vector U n)]
     (source : QueryImpl (squeezeBlockSpec StmtIn U δ protocol + unifSpec) (StateT τ ProbComp)) :
     QueryImpl (duplexSpongeOracle StmtIn U)

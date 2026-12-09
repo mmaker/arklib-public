@@ -288,6 +288,22 @@ the programmed honest game against the simulated game. The blueprint remark
 
 ### Soundness
 
+The protocol-independent trace index, BackTrack scan, LookAhead scan and pending rate cache live
+in `ArkLib/Security/DuplexSponge/{Trace,Backtrack,Lookahead,RateOnlyCache}.lean`.
+`DuplexSponge/Soundness/Backtrack.lean` replays the recovered salt and prover-message encodings
+against the interaction tree. It requires `Codec.MessageParser`, a concrete parser with a
+round-trip law; the compiler's `Codec` interface is unchanged.
+
+`Soundness/D2SQuery.lean` ports the rate-only query wrapper, `D2SAlgo.lean` composes it with the
+memoized decoder-fiber sampler, and `TraceTransform.lean` translates the tagged prover/verifier
+log using BackTrack and LookAhead. Repeated source queries remain repeated log occurrences.
+The block-based hybrids below use the concrete BackTrack parser too. The rate-cache wrapper and
+trace translator require further agreement proofs before the final soundness and extraction
+statements can be changed to those algorithms.
+
+`ArkLibTest/Interactive/DuplexSpongeBacktrack.lean` executes partial-block parsing, repeated queries,
+inverse-query decoys, conflicting predecessors, multi-block squeezing and rate-cache consumption.
+
 `DuplexSponge/Soundness/` holds the first hybrids of the soundness proof of [CO25, Theorem 6.1]:
 
 - the ideal world, which samples the hash function and the permutation eagerly, has the output law
