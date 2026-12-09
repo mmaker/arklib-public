@@ -34,7 +34,7 @@ section Lifts
 variable {ι κ α : Type} {spec : OracleSpec ι} {superSpec : OracleSpec κ}
 
 /-- A lifted program makes no query of a kind that no lifted query has. -/
-private theorem isQueryBoundP_liftComp_zero [MonadLiftT (OracleQuery spec) (OracleQuery superSpec)]
+theorem isQueryBoundP_liftComp_zero [MonadLiftT (OracleQuery spec) (OracleQuery superSpec)]
     (oa : OracleComp spec α) {p : κ → Prop} [DecidablePred p]
     (hp : ∀ t, ¬ p ((liftLens spec superSpec).toFunA t)) :
     (liftComp oa superSpec).IsQueryBoundP p 0 := by
@@ -61,7 +61,7 @@ instance : DecidablePred (worldSpongeCounts (ι := ι) (StmtIn := StmtIn) (U := 
 omit [SpongeUnit U] [DecidableEq StmtIn] in
 /-- A world program lifted into the public interface: its public sponge queries are its sponge
 queries. -/
-private theorem isQueryBoundP_liftComp_public {β : Type}
+theorem isQueryBoundP_liftComp_public {β : Type}
     {oa : OracleComp (ambient + duplexSpongeOracle StmtIn U) β} {n : ℕ}
     (h : oa.IsQueryBoundP (worldSpongeCounts (ι := ι) (StmtIn := StmtIn) (U := U)) n) :
     (liftComp oa (unifSpec + (ambient + duplexSpongeOracle StmtIn U))).IsQueryBoundP
@@ -76,7 +76,7 @@ variable {δ : Nat} {schedule : StaticProtocol}
 
 omit [DecidableEq StmtIn] in
 /-- The logged DSFS decision makes at most `verifierQueryCount` sponge queries. -/
-private theorem isQueryBoundP_withQueryLog_duplexSpongeFiatShamir_decide
+theorem isQueryBoundP_withQueryLog_duplexSpongeFiatShamir_decide
     (sc : StaticCodec U schedule)
     (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
     (stmt : StmtIn) (proof : Proof U δ schedule.toProtocol) :

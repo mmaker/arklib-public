@@ -822,6 +822,16 @@ public import ArkLib.Interactive.FiatShamir.Completeness
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Codec
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Compiler
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.DecoderBias
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.KeyLemma
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.KeyLemma.Canonical
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.KeyLemma.DecoderBias
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.KeyLemma.FirstHybrid
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.KeyLemma.Games
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.KeyLemma.NativeCollision
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.KeyLemma.PartialRun
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.KeyLemma.TotalVariation
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.KeyLemma.VerifierHop
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.KeyLemma.WordGames
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.KnowledgeSoundness
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.KnowledgeSoundness.ExtractionBias
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.KnowledgeSoundness.ExtractionDirect

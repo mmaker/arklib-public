@@ -104,6 +104,45 @@ with the round-trip law that parsing an encoded message returns that message.
   \uses{def:dsfs_interaction_salted_verifier}
 \end{lemma}
 
+\begin{lemma}[Logged DSFS hybrids {\cite[Section~5, Figure~4]{CO25}}]
+  \label{lem:dsfs_interaction_logged_hybrids}
+  Each hybrid returns the chosen statement, salted proof, prover output, verifier verdict
+  and ordered logs of both phases. The ideal game translates its complete sponge log with
+  D2STrace, using empty logs if translation fails. The final game runs the partial D2SAlgo
+  prover against the salted Fiat--Shamir oracle and uses the ordinary salted verifier.
+  In the wrapper games, a prover abort returns no observation, and a verifier abort rejects
+  with the logs observed up to that point.
+
+  Suppose the static codec is rate-aligned and has positive verifier-message lengths.
+  Write \(N=\PublicOracleQueryBound+L\), where \(L\) is the verifier's sponge-query bound.
+  The four transitions give a statistical-distance bound of
+  \[
+    \frac{2N^2}{|\Alphabet|^{\SpongeCapacity}}+N\max_i\DSFSCodecBias{i}.
+  \]
+  Comparing the same endpoints by switching to direct verification before changing the
+  sampler also gives
+  \[
+    \frac{2N^2}{|\Alphabet|^{\SpongeCapacity}}
+      +\PublicOracleQueryBound\max_i\DSFSCodecBias{i}+\sum_i\DSFSCodecBias{i}.
+  \]
+  \lean{Interactive.DuplexSponge.KeyLemma.hyb0_hyb4_tv_le,
+    Interactive.DuplexSponge.KeyLemma.dsfs_canonicalFS_tv_le}
+  \leanok
+  \uses{def:dsfs_interaction_soundness_budget, lem:dsfs_interaction_collision,
+    lem:dsfs_interaction_bias_hop}
+\end{lemma}
+\begin{proof}
+  On collision-free paths the first hybrid recovers the same ordered log as the ideal
+  experiment, using a shared cache of uniform words. The second hybrid samples uniform
+  verifier messages and uniform decoder preimages. The third reindexes those samples
+  by salted Fiat--Shamir keys and preserves the complete output law. The last removes
+  the verifier-side wrapper. The first and last comparisons each pay
+  \(N^2/|\Alphabet|^{\SpongeCapacity}\) for collisions.
+  With the direct verifier, each verifier-message position is charged once and the
+  adaptive prover is charged at most its query bound times the maximum decoder bias.
+  \leanok
+\end{proof}
+
 \begin{theorem}[DSFS soundness {\cite[adapted from Theorem~6.1]{CO25}}]
   \label{thm:dsfs_interaction_soundness}
   If the salted verifier of \Cref{def:dsfs_interaction_salted_verifier} has state-restoration
@@ -154,8 +193,9 @@ with the round-trip law that parsing an encoded message returns that message.
       about \(1-2^{-\PublicOracleQueryBound}\).
     \item As in the source, one budget counts hash, forward and inverse queries together, and the
       decoder-bias term is the source's.
-    \item The bound is one-sided, on the failure event, not the statistical-distance main lemma
-      of the source. Its collision term is
+    \item The soundness proof compares failure-event probabilities directly. The logged
+      statistical-distance comparison appears in \Cref{lem:dsfs_interaction_logged_hybrids}.
+      The soundness bound has collision term
       \((\PublicOracleQueryBound+L)^2/|\Alphabet|^{\SpongeCapacity}\) with
       \(L=1+\lceil\SaltLength/\SpongeRate\rceil+L'\), where \(L'\) counts the message and
       challenge blocks. The main lemma of the source has the collision term

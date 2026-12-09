@@ -1187,6 +1187,34 @@ variable (schedule : StaticProtocol) (sc : StaticCodec U schedule)
 
 local notation "CodecS" => StaticCodec.toCodec schedule sc
 
+/-- The recorded source log of a successful collision-free phase equals the decoded log from
+the same original query occurrences and the final cache. The tag identifies the phase. -/
+theorem trackedLogged_run_trace_readback (haligned : sc.ChallengesAligned)
+    (world : StatefulOracle unifSpec ambient) (sampler : QueryImpl (Word CodecS) ProbComp)
+    {β Tag : Type} (p : OracleComp PublicGame β)
+    (s : LoggedTrackedState ambient StmtIn δ CodecS world.State)
+    (z : (β × (PublicGame).QueryLog) × LoggedTrackedState ambient StmtIn δ CodecS world.State)
+    (hi : LoggedWrapperValid schedule sc s.1.2)
+    (hgood : z.2.1.2.table.CollisionFree) (ha : z.2.1.2.aborted = false)
+    (hz : z ∈ support ((simulateQ (trackedTotalLoggedImpl CodecS world sampler)
+      p.withQueryLog).run s))
+    (all newer : SpongeTable StmtIn U)
+    (hall : SpongeTable.Records all (newer ++ z.2.1.2.table))
+    (hcf : (newer ++ z.2.1.2.table).CollisionFree)
+    (cache : (Word CodecS).QueryCache) (hle : z.2.1.2.cache ≤ cache)
+    (tag : Tag) {translated : TraceTransform.TaggedLog Tag
+      (ambient + TraceTransform.targetSpec StmtIn U δ schedule.toProtocol)}
+    (htrace : TraceTransform.traceFromCache CodecS all cache
+      (z.1.2.publicQueries.map (tag, ·)) = some translated) :
+    decodedWordLog CodecS z.2.2 = decodedWordLog CodecS s.2 ++ translated.map Prod.snd := by
+  have hr := trackedLogged_run_readback schedule sc haligned world sampler p s z hi hgood ha hz
+    all newer hall hcf cache hle
+  have hd := traceFromCache_eq_decoded_readback CodecS all cache _ htrace
+  rw [sourceLogEntry_flatMap_public] at hr
+  change z.2.2.publicQueries.map (decodedSourceEntry CodecS) =
+    s.2.publicQueries.map (decodedSourceEntry CodecS) ++ translated.map Prod.snd
+  rw [hr, hd, List.map_append, List.flatMap_map]
+
 /-- The actual source log of the native prover equals the prover part of the translated
 two-phase trace, even when backward scanning uses the final verifier-extended table. -/
 theorem trackedLogged_run_trace (haligned : sc.ChallengesAligned)
@@ -1215,13 +1243,8 @@ theorem trackedLogged_run_trace (haligned : sc.ChallengesAligned)
       decodedWordLog CodecS z.2.2 = decodedWordLog CodecS s.2 ++ prover.map Prod.snd := by
   obtain ⟨prover, verify, hp, hv, hsplit⟩ := traceFromCache_split CodecS all cache _ _ htrace
   refine ⟨prover, verify, hp, hv, hsplit, ?_⟩
-  have hr := trackedLogged_run_readback schedule sc haligned world sampler p s z hi hgood ha hz
-    all newer hall hcf cache hle
-  have hd := traceFromCache_eq_decoded_readback CodecS all cache _ hp
-  rw [sourceLogEntry_flatMap_public] at hr
-  change z.2.2.publicQueries.map (decodedSourceEntry CodecS) =
-    s.2.publicQueries.map (decodedSourceEntry CodecS) ++ prover.map Prod.snd
-  rw [hr, hd, List.map_append, List.flatMap_map]
+  exact trackedLogged_run_trace_readback schedule sc haligned world sampler p s z hi hgood ha hz
+    all newer hall hcf cache hle false hp
 
 end Trace
 

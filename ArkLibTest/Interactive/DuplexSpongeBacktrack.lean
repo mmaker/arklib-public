@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Chung Thai Nguyen, Yuxi Zheng, Michele Orrù
 -/
 
+import ArkLib.Interactive.FiatShamir.DuplexSponge.KeyLemma.WordGames
 import ArkLib.Interactive.FiatShamir.DuplexSponge.KnowledgeSoundness.Extractor
 import ArkLib.Security.DuplexSponge.Lookahead
 import ArkLib.Security.DuplexSponge.RateOnlyCache
@@ -332,5 +333,83 @@ run_cmd do
       9 tr () proveLog verifyLog).run)).run (0, 0)
   unless result == some (2, 2, #v[41, 42, 61, 62, 0], true, 99) && calls == (7, 0) do
     throwError "D2S extractor log/cache mismatch or sponge query: {repr result}, {calls}"
+
+/-! A failed prover run must stop the hybrid. A completed proof followed by rejection must
+retain both sides' actual queries, including the repeated source lookup and ambient decisions. -/
+
+private abbrev HybridPublic := unifSpec + (Ambient + duplexSpongeOracle UInt8 UInt8)
+private abbrev HybridSource := unifSpec + (Ambient + challengeWordSpec UInt8 UInt8 1 codec)
+private abbrev FixtureProof := DuplexSponge.Proof UInt8 1 schedule.toProtocol
+
+private def hybridAdversary (abortProver : Bool) :
+    AdaptiveProver (Ambient + duplexSpongeOracle UInt8 UInt8) UInt8
+      (Protocol.narg FixtureProof) (fun _ => Nat) where
+  State := Unit
+  choose := pure (9, ())
+  prover _ _ := do
+    let _ ← query (spec := HybridPublic) (.inr (.inl ()))
+    let _ ← query (spec := HybridPublic) (.inr (.inr (.inl 9)))
+    let _ ← query (spec := HybridPublic) (.inr (.inr (.inr (.inl #v[7, 11, 10]))))
+    let _ ← query (spec := HybridPublic) (.inr (.inr (.inr (.inl #v[12, 22, 30]))))
+    if abortProver then
+      let _ ← query (spec := HybridPublic) (.inr (.inr (.inr (.inl #v[51, 52, 40]))))
+      let _ ← query (spec := HybridPublic) (.inr (.inr (.inr (.inl #v[12, 22, 30]))))
+      pure ()
+    pure ⟨(#v[7], ⟨#v[11, 12], (), ()⟩), pure 37⟩
+
+private def rejectingVerifier :
+    Verifier Ambient schedule.toProtocol UInt8 (fun _ => Unit) where
+  decide _ _ _ := OptionT.mk do
+    let _ ← query (spec := Ambient) ()
+    let _ ← query (spec := Ambient) ()
+    pure none
+
+private def hybridSource : QueryImpl HybridSource (StateM (List Nat × Nat)) where
+  toFun
+  | .inl n => fun s =>
+    (⟨s.1.headD 0 % (n + 1), Nat.mod_lt _ (Nat.succ_pos _)⟩, s.1.drop 1, s.2)
+  | .inr (.inl ()) => fun s => (s.2, s.1, s.2 + 1)
+  | .inr (.inr key) => fun s =>
+    let word : Vector UInt8 (codec.challengeSize key.2.2) := #v[41, 42, 61, 62, 81]
+    ((codec.decode key.2.2 word, word), s)
+
+private def hybridLogSummary (log : QueryLog (Ambient + keyedChallengeSpec UInt8 Salted)) :
+    List (Nat ⊕ (UInt8 × List UInt8 × List UInt8)) :=
+  log.map fun
+  | ⟨.inl (), n⟩ => .inl n
+  | ⟨.inr (stmt, node), reply⟩ =>
+    .inr (stmt, (saltedKeyData node).1.toList, saltedReplyWord node reply)
+where
+  saltedReplyWord (node : ChallengeNode plainRoles Salted) :
+      challengeSpec plainRoles Salted node → List UInt8 :=
+    match node with
+    | ⟨.inl _, h⟩ => nomatch h
+    | ⟨.inr ⟨_, .inl _⟩, h⟩ => nomatch h
+    | ⟨.inr ⟨_, .inr ⟨_, .inl _⟩⟩, _⟩ => Vector.toList
+    | ⟨.inr ⟨_, .inr ⟨_, .inr ⟨⟨⟩, node⟩⟩⟩, _⟩ => nomatch node
+
+run_cmd do
+  let run abortProver :=
+    simulateQ hybridSource (KeyLemma.wordHybridProgram rejectingVerifier codec
+      (hybridAdversary abortProver))
+  -- Sample the hash anchor, the absorbed edge, one padding byte, then the first squeeze capacity.
+  let initialDraws := [10, 21, 22, 30, 0, 50]
+  -- Fork the predecessor with another forward output of capacity 30.
+  let (aborted, abortState) := (run true).run (initialDraws ++ [70, 90, 30], 17)
+  unless aborted.isNone && abortState == ([], 18) do
+    throwError "the prover's BackTrack abort did not stop the logged experiment"
+  -- Reuse the programmed first squeeze block and sample two pending tail capacities.
+  let (rejected, _) := (run false).run (initialDraws ++ [70, 90], 17)
+  match rejected with
+  | none => throwError "the verifier's rejection discarded the completed proof"
+  | some out =>
+    let message : Message := out.proof.2.1
+    unless out.statement == 9 && out.proof.1 == #v[7] && message == #v[11, 12] &&
+        out.proverOut == 37 do
+      throwError "the verifier's rejection changed the prover's result"
+    let word : UInt8 × List UInt8 × List UInt8 := (9, [7], [41, 42, 61, 62, 81])
+    let actual := (hybridLogSummary out.proverLog, hybridLogSummary out.verifierLog)
+    unless out.verdict.isNone && actual == ([.inl 17, .inr word], [.inr word, .inl 18, .inl 19]) do
+      throwError "the verifier's rejection changed the chronological tagged logs: {repr actual}"
 
 end Interactive.Tests.DuplexSpongeBacktrack

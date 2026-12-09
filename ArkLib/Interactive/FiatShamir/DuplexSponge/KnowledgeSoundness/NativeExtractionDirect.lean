@@ -50,7 +50,7 @@ local notation "Tracked" => TrackedWordState StmtIn U δ C
 
 /-- A forward verifier prefix can be erased once the client reads the view and relevant
 cached words. The branch comparison may discard outcomes before the erasure. -/
-private theorem prEvent_trackedVerifier_le_wordView
+theorem prEvent_trackedVerifier_le_wordView
     (world : StatefulOracle.{0, 0, 0, 0} unifSpec ambient) (sampler : QueryImpl Word ProbComp)
     (stmt : StmtIn) (proof : Proof U δ schedule.toProtocol)
     (a : world.State) (start : Tracked)
@@ -96,7 +96,7 @@ open TraceTransform
 omit [SpongeUnit U] [DecidableEq StmtIn] [DecidableEq U]
   [∀ n, SampleableType (Vector U n)] in
 /-- The two tags on the split prefix preserve the chronological order of its three logs. -/
-private theorem taggedPrefixLogs_split
+theorem taggedPrefixLogs_split
     (plog : (Full).QueryLog)
     (slog : (duplexSpongeForwardOracle StmtIn U).QueryLog)
     (dlog : ambient.QueryLog) :

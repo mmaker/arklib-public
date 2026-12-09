@@ -784,6 +784,46 @@ private theorem codecAmbient_run (codec : Codec protocol U)
   rw [simulateQ_HasQuery_query, fsGameImpl_run_ambient, Functor.map_map]
   rfl
 
+/-- Continue the codec bridge with its existing memo. The word-source run keeps both
+states, including the keyed cache reconstructed from the final memo. -/
+theorem nativeCodecImpl_saltedSource_run_evalDistEq (codec : Codec protocol U)
+    (world : StatefulOracle unifSpec ambient) {α : Type}
+    (program : OracleComp (FullSpec codec) α) (memo : Memo codec) (a : world.State) :
+    (fun z => (z.1.1, (z.2.1, memoWordCache codec z.1.2, z.2.2))) <$>
+      (simulateQ (fsGameImpl world ∘ₛ saltedSource)
+        ((simulateQ (nativeCodecImpl codec) program).run memo)).run
+        (a, keyedCacheOf (memoWordCache codec memo)) =ᵈ
+      (fun z => (z.1, (z.2.1, z.2.2, keyedCacheOf z.2.2))) <$>
+        (simulateQ (cachedWordSourceImpl codec world (challengeSampler codec)) program).run
+          (a, memoWordCache codec memo) := by
+  let inv (s : Memo codec) (t : world.State × KC) :=
+    t.2 = keyedCacheOf (memoWordCache codec s)
+  let project (s : Memo codec) (t : world.State × KC) := (t.1, memoWordCache codec s)
+  refine nested_observe_evalDistEq (fsGameImpl world ∘ₛ saltedSource) (nativeCodecImpl codec)
+    (cachedWordSourceImpl codec world (challengeSampler codec)) inv project
+    ?_ ?_ (fun x s t => (x, (t.1, memoWordCache codec s, t.2)))
+    (fun x t => (x, (t.1, t.2, keyedCacheOf t.2)))
+    (fun _ _ _ h => by unfold inv at h; simp only [h, project])
+    program memo (a, keyedCacheOf (memoWordCache codec memo)) rfl
+  · rintro (n | q | k) s ⟨a', c⟩ hc z hz
+    all_goals change c = _ at hc
+    all_goals subst c
+    · rw [codecCoin_run, _root_.support_map] at hz
+      obtain ⟨u, _, rfl⟩ := hz
+      rfl
+    · rw [codecAmbient_run, _root_.support_map] at hz
+      obtain ⟨u, _, rfl⟩ := hz
+      rfl
+    · exact codecKey_support codec world k s a' z hz
+  · rintro (n | q | k) s ⟨a', c⟩ hc
+    all_goals change c = _ at hc
+    all_goals subst c
+    · rw [codecCoin_run, Functor.map_map]
+      exact EvalDistEq.rfl
+    · rw [codecAmbient_run, Functor.map_map]
+      exact EvalDistEq.rfl
+    · exact codecKey_evalDistEq codec world k s a'
+
 /-- The salted FS game of `codecTransform` agrees with the cached challenge-word game, jointly
 with the final ambient state and keyed FS cache. The output can include an ordered query log. -/
 theorem codecTransform_saltedSource_evalDistEq (codec : Codec protocol U)
@@ -797,37 +837,11 @@ theorem codecTransform_saltedSource_evalDistEq (codec : Codec protocol U)
   have hempty : memoWordCache codec ([] : Memo codec) = ∅ := by
     ext key
     rfl
-  rw [codecTransform_eq_nativeCodecImpl, ← QueryImpl.simulateQ_compose,
-    simulateQ_map, StateT.run_map, ← keyedCacheOf_empty (codec := codec)]
-  have h := nested_observe_evalDistEq (fsGameImpl world ∘ₛ saltedSource) (nativeCodecImpl codec)
-    (cachedWordSourceImpl codec world (challengeSampler codec))
-    (fun memo s => s.2 = keyedCacheOf (memoWordCache codec memo))
-    (fun memo s => (s.1, memoWordCache codec memo))
-    ?_ ?_ (fun x _ s => (x, s)) (fun x s => (x, (s.1, keyedCacheOf s.2)))
-    (fun x memo s hs => by
-      rcases s with ⟨a', c⟩
-      cases hs
-      rfl)
-    program [] (a, keyedCacheOf (∅ : WC codec)) (by rw [hempty])
-  · simpa only [hempty] using h
-  · rintro (n | q | key) memo ⟨a', c⟩ hc z hz
-    all_goals change c = _ at hc
-    all_goals subst c
-    · rw [codecCoin_run, _root_.support_map] at hz
-      obtain ⟨u, _, rfl⟩ := hz
-      rfl
-    · rw [codecAmbient_run, _root_.support_map] at hz
-      obtain ⟨u, _, rfl⟩ := hz
-      rfl
-    · exact codecKey_support codec world key memo a' z hz
-  · rintro (n | q | key) memo ⟨a', c⟩ hc
-    all_goals change c = _ at hc
-    all_goals subst c
-    · rw [codecCoin_run, Functor.map_map]
-      exact EvalDistEq.rfl
-    · rw [codecAmbient_run, Functor.map_map]
-      exact EvalDistEq.rfl
-    · exact codecKey_evalDistEq codec world key memo a'
+  rw [codecTransform_eq_nativeCodecImpl, ← QueryImpl.simulateQ_compose, simulateQ_map,
+    StateT.run_map]
+  have h := (nativeCodecImpl_saltedSource_run_evalDistEq codec world program [] a).map
+    (fun z => (z.1, (z.2.1, z.2.2.2)))
+  simpa only [hempty, keyedCacheOf_empty, Functor.map_map] using h
 
 variable [SpongeSize U] [SpongeUnit U] [∀ n, SampleableType (Vector U n)]
 

@@ -24,7 +24,8 @@ Fiat–Shamir interface. The adversary and verifier share the ambient oracle and
 * `prEvent_nativeWordDirect_word_le_challenge` bounds the decoder-bias hop by
   `Q * bias.max + bias.total`, with at most `Q` source queries from the adversary and at most
   one additional query per verifier-message position.
-* `prEvent_nativeWordGameThen_word_le_challenge` charges only the native word prefix.
+* `discreteTVDist_nativeWordGameThen_word_challenge_le` bounds the decoder-bias hop for
+  a logged native prefix followed by any common continuation.
 * `cachedTotalRun_erase` removes a sponge-only prefix before a client of the word cache.
 * `playNativeWordGame_challenge_eq_fiatShamir` identifies the resulting soundness outcome with
   the canonical Fiat–Shamir experiment against `d2sProver`.
@@ -146,6 +147,29 @@ theorem isChargeBound_nativeDirectDecide {StmtOut : Type}
     · exact isChargeBound_simulateQ (c := fun _ => 0)
         (fun _ => isChargeBound_query _ le_rfl) (isChargeBound_zero _ le_rfl)
 
+omit [SpongeSize U] [SpongeUnit U] [DecidableEq StmtIn] [DecidableEq U]
+  [∀ n, SampleableType (Vector U n)] in
+/-- A bound on source word queries gives a charge bound at the maximum decoder bias. -/
+theorem isChargeBound_of_wordQueryBound {α : Type} {codec : Codec schedule.toProtocol U}
+    (bias : Codec.PositionBias schedule codec) (program : OracleComp (Words codec) α)
+    (Q : ℕ) (hQ : program.IsQueryBoundP D2SQuery.queryCounts Q) :
+    IsChargeBound program (nativeWordCharge (ambient := ambient) bias) (Q * bias.max) := by
+  let scale : ℕ →+o ℝ≥0 :=
+    { toFun := fun n => n * bias.max
+      map_zero' := by simp
+      map_add' := fun a b => by push_cast; ring
+      monotone' := fun a b h => mul_le_mul_left (Nat.cast_le.2 h) _ }
+  have hscale : ∀ n, scale n = n * bias.max := fun _ => rfl
+  have h := (((isQueryBoundP_iff_isChargeBound _ _ _).1 hQ).map scale).mono_charge
+    (c' := nativeWordCharge (ambient := ambient) bias) fun t => by
+      rcases t with n | q | key
+      · simp [nativeWordCharge, D2SQuery.queryCounts]
+      · simp [nativeWordCharge, D2SQuery.queryCounts]
+      · simpa [nativeWordCharge, D2SQuery.queryCounts, Codec.PositionBias.max, hscale] using
+          (Finset.le_sup (f := bias.bound) (Finset.mem_univ
+            (schedule.challengePosition key.2.2)))
+  simpa only [map_zero, hscale, Nat.cast_zero, zero_mul] using h
+
 /-- Every source word request in the native adversary is charged at most the maximum bias. -/
 theorem isChargeBound_transformTotal {α : Type}
     {codec : Codec schedule.toProtocol U} [Codec.MessageParser codec]
@@ -157,21 +181,7 @@ theorem isChargeBound_transformTotal {α : Type}
   have hc : IsQueryBoundP program D2SQuery.queryCounts Q := by
     exact (isQueryBoundP_congr_pred (by rintro (coin | ambientQuery | spongeQuery) <;> rfl)).mp hQ
   have hbound := D2SQuery.transformTotal_isQueryBound (δ := δ) codec program hc
-  let scale : ℕ →+o ℝ≥0 :=
-    { toFun := fun n => n * bias.max
-      map_zero' := by simp
-      map_add' := fun a b => by push_cast; ring
-      monotone' := fun a b h => mul_le_mul_left (Nat.cast_le.2 h) _ }
-  have hscale : ∀ n, scale n = n * bias.max := fun _ => rfl
-  have h := (((isQueryBoundP_iff_isChargeBound _ _ _).1 hbound).map scale).mono_charge
-    (c' := nativeWordCharge (ambient := ambient) bias) fun t => by
-      rcases t with n | q | key
-      · simp [nativeWordCharge, D2SQuery.queryCounts]
-      · simp [nativeWordCharge, D2SQuery.queryCounts]
-      · simpa [nativeWordCharge, D2SQuery.queryCounts, Codec.PositionBias.max, hscale] using
-          (Finset.le_sup (f := bias.bound) (Finset.mem_univ
-            (schedule.challengePosition key.2.2)))
-  simpa only [map_zero, hscale, Nat.cast_zero, zero_mul] using h
+  exact isChargeBound_of_wordQueryBound bias _ Q hbound
 
 /-- The source-query budget of the native adversary and the direct verifier. -/
 theorem isChargeBound_nativeWordDirectProgram {StmtOut : Type}
@@ -242,6 +252,26 @@ private theorem discreteTVDist_cachedWordSourceImpl_le [SampleableType U]
 omit [SpongeSize U] [SpongeUnit U] in
 /-- The decoder-bias hop charges the native prefix. Postprocessing can keep its exact query log
 and use its final state and cache without making further calls to the swapped oracle. -/
+theorem discreteTVDist_nativeWordGameThen_word_challenge_le [SampleableType U]
+    [DecidableEq (ChallengeNode plainRoles schedule.toProtocol)]
+    [∀ node, SampleableType (challengeSpec plainRoles schedule.toProtocol node)]
+    [∀ node : ChallengeNode plainRoles schedule.toProtocol,
+      SampleableType (Move plainRoles (node.val.position schedule.toProtocol))]
+    {α β : Type} {codec : Codec schedule.toProtocol U} (bias : Codec.PositionBias schedule codec)
+    (world : StatefulOracle unifSpec ambient) (pre : OracleComp (Words codec) α)
+    (post : α → world.State → (challengeWordSpec StmtIn U δ codec).QueryCache → ProbComp β)
+    {budget : ℝ≥0}
+    (hprefix : IsChargeBound pre (nativeWordCharge (ambient := ambient) bias) budget) :
+    discreteTVDist (nativeWordGameThen codec world (wordSampler codec) pre post)
+      (nativeWordGameThen codec world (challengeSampler codec) pre post) ≤ (budget : ℝ) := by
+  unfold nativeWordGameThen
+  refine discreteTVDist.bind_bind_le_of_forall_le _ _ _ (by positivity) fun a => ?_
+  refine (discreteTVDist.bind_le _ _ _).trans ?_
+  exact discreteTVDist_simulateQ_run_le _ _ _ (discreteTVDist_cachedWordSourceImpl_le bias world)
+    _ hprefix (a, ∅)
+
+omit [SpongeSize U] [SpongeUnit U] in
+/-- Event probability transfer across the decoder-bias hop. -/
 theorem prEvent_nativeWordGameThen_word_le_challenge [SampleableType U]
     [DecidableEq (ChallengeNode plainRoles schedule.toProtocol)]
     [∀ node, SampleableType (challengeSpec plainRoles schedule.toProtocol node)]
@@ -255,14 +285,7 @@ theorem prEvent_nativeWordGameThen_word_le_challenge [SampleableType U]
     Pr{let z ← nativeWordGameThen codec world (wordSampler codec) pre post}[event z] ≤
       Pr{let z ← nativeWordGameThen codec world (challengeSampler codec) pre post}[event z] +
         (budget : ℝ≥0∞) := by
-  have hTV : discreteTVDist
-      (nativeWordGameThen codec world (wordSampler codec) pre post)
-      (nativeWordGameThen codec world (challengeSampler codec) pre post) ≤ (budget : ℝ) := by
-    unfold nativeWordGameThen
-    refine discreteTVDist.bind_bind_le_of_forall_le _ _ _ (by positivity) fun a => ?_
-    refine (discreteTVDist.bind_le _ _ _).trans ?_
-    exact discreteTVDist_simulateQ_run_le _ _ _ (discreteTVDist_cachedWordSourceImpl_le bias world)
-      _ hprefix (a, ∅)
+  have hTV := discreteTVDist_nativeWordGameThen_word_challenge_le bias world pre post hprefix
   refine (prEvent_le_prEvent_add_ofReal_discreteTVDist _
     (nativeWordGameThen codec world (challengeSampler codec) pre post) event).trans ?_
   gcongr
@@ -308,7 +331,7 @@ variable [Fintype U] [DecidableEq (ChallengeNode plainRoles protocol)]
     SampleableType (Move plainRoles (node.val.position protocol))]
 
 /-- A direct-verifier query from a cached word source projects to the canonical FS query. -/
-private theorem nativeDirectRoute_evalDistEq (codec : Codec protocol U) [Codec.MessageParser codec]
+theorem nativeDirectRoute_evalDistEq (codec : Codec protocol U) [Codec.MessageParser codec]
     (world : StatefulOracle unifSpec ambient) (q : (FS).Domain)
     (s : world.State × (challengeWordSpec StmtIn U δ codec).QueryCache) :
     Prod.map id (fun s => (s.1, keyedCacheOf s.2)) <$>

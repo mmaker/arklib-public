@@ -94,7 +94,8 @@ def forwardSpongeLogEntry :
   | ⟨.inr input, ans⟩ => ⟨.inr (.inl input), ans⟩
 
 omit [SpongeUnit U] in
-private theorem withQueryLog_forwardSpongeToFull {α : Type}
+/-- Embed a forward sponge program while preserving the order and answers of its queries. -/
+theorem withQueryLog_forwardSpongeToFull {α : Type}
     (program : OracleComp (duplexSpongeForwardOracle StmtIn U) α) :
     (simulateQ forwardSpongeToFull program).withQueryLog =
       (fun p => (p.1, p.2.map forwardSpongeLogEntry)) <$>

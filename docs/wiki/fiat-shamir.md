@@ -330,6 +330,13 @@ The soundness proof composes four steps in `DuplexSponge/Soundness/`.
 - The resulting game has the law of the salted Fiat–Shamir soundness game against `d2sProver`
   (`playNativeWordGame_challenge_eq_fiatShamir`).
 
+The Section 5 main lemma in `DuplexSponge/KeyLemma.lean` compares the full observation:
+the statement, salted proof, prover output, verdict and ordered public logs. Its four hybrids
+translate the ideal sponge log, change the word sampler, reindex the salted Fiat–Shamir oracle
+and remove the verifier-side wrapper. With `N = Q + L`, this route gives
+`2 * N² / |U|^C + N * bias.max`. Switching to the direct verifier before changing the
+sampler gives `2 * N² / |U|^C + Q * bias.max + bias.total` for the same endpoints.
+
 The knowledge-soundness proof applies the same collision and decoder-bias bounds to the extraction
 outcome. `Interactive.DuplexSponge.d2sExtractor` runs D2STrace on the tagged prover and verifier
 logs (`Soundness/TraceTransform.lean`). BackTrack recovers verifier-message keys and LookAhead

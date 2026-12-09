@@ -198,13 +198,12 @@ theorem hash_of_cached (codec : Codec protocol U) (stmt : StmtIn) (state : State
       pure (some (capacity, { state with table := .hash stmt capacity :: state.table })) := by
   simp [hash, h]
 
-/-- Run an oracle program through `D2SQuery`; private and ambient queries pass through unchanged.
-This is the oracle-substitution part of `D2SAlgo`, before interpreting source verifier messages
-through the canonical FS oracle and its decoder-fiber sampler. -/
-def transform {ι : Type} {ambient : OracleSpec ι} {α : Type}
-    (codec : Codec protocol U) [Codec.MessageParser codec]
-    (program : OracleComp (unifSpec + (ambient + duplexSpongeOracle StmtIn U)) α) :
-    OptionT (OracleComp (unifSpec + (ambient + challengeWordSpec StmtIn U δ codec))) α := do
+/-- The partial D2S wrapper. A successful run can pass its state to a later phase. -/
+def partialHandler {ι : Type} {ambient : OracleSpec ι}
+    (codec : Codec protocol U) [Codec.MessageParser codec] :
+    QueryImpl (unifSpec + (ambient + duplexSpongeOracle StmtIn U))
+      (StateT (State StmtIn U)
+        (OptionT (OracleComp (unifSpec + (ambient + challengeWordSpec StmtIn U δ codec))))) :=
   let source : QueryImpl (challengeWordSpec StmtIn U δ codec + unifSpec)
       (OracleComp (unifSpec + (ambient + challengeWordSpec StmtIn U δ codec))) :=
     ⟨fun
@@ -212,19 +211,24 @@ def transform {ι : Type} {ambient : OracleSpec ι} {α : Type}
           (.inr (.inr key))
       | .inr n => query (spec := unifSpec + (ambient + challengeWordSpec StmtIn U δ codec))
           (.inl n)⟩
-  let handler : QueryImpl (unifSpec + (ambient + duplexSpongeOracle StmtIn U))
-      (StateT (State StmtIn U)
-        (OptionT (OracleComp (unifSpec + (ambient + challengeWordSpec StmtIn U δ codec))))) :=
-    ⟨fun
-      | .inl n => StateT.lift <| OptionT.lift <|
-        (query (spec := unifSpec + (ambient + challengeWordSpec StmtIn U δ codec))
-          (.inl n))
-      | .inr (.inl q) => StateT.lift <| OptionT.lift <|
-        (query (spec := unifSpec + (ambient + challengeWordSpec StmtIn U δ codec))
-          (.inr (.inl q)))
-      | .inr (.inr q) => StateT.mk fun state =>
-        OptionT.mk (simulateQ source (((impl codec q).run state).run))⟩
-  Prod.fst <$> (simulateQ handler program).run {}
+  ⟨fun
+    | .inl n => StateT.lift <| OptionT.lift <|
+      (query (spec := unifSpec + (ambient + challengeWordSpec StmtIn U δ codec))
+        (.inl n))
+    | .inr (.inl q) => StateT.lift <| OptionT.lift <|
+      (query (spec := unifSpec + (ambient + challengeWordSpec StmtIn U δ codec))
+        (.inr (.inl q)))
+    | .inr (.inr q) => StateT.mk fun state =>
+      OptionT.mk (simulateQ source (((impl codec q).run state).run))⟩
+
+/-- Run an oracle program through `D2SQuery`; private and ambient queries pass through unchanged.
+This is the oracle-substitution part of `D2SAlgo`, before interpreting source verifier messages
+through the canonical FS oracle and its decoder-fiber sampler. -/
+def transform {ι : Type} {ambient : OracleSpec ι} {α : Type}
+    (codec : Codec protocol U) [Codec.MessageParser codec]
+    (program : OracleComp (unifSpec + (ambient + duplexSpongeOracle StmtIn U)) α) :
+    OptionT (OracleComp (unifSpec + (ambient + challengeWordSpec StmtIn U δ codec))) α :=
+  Prod.fst <$> (simulateQ (partialHandler (δ := δ) codec) program).run {}
 
 end Implementation
 
@@ -1088,20 +1092,18 @@ instance {ι κ : Type} : DecidablePred (queryCounts (ι := ι) (κ := κ)) :=
   | .inr (.inl _) => isFalse id
   | .inr (.inr _) => isTrue True.intro
 
-/-- The complete D2S wrapper preserves the worst-case public query budget, including branches
-that abort. Private coins and ambient queries are not counted. -/
-theorem transform_isQueryBound {ι α : Type} {ambient : OracleSpec ι}
+/-- Resuming the partial wrapper from a prior phase preserves the query budget of the
+new phase, including runs that abort. -/
+theorem partialHandler_run_isQueryBound {ι α : Type} {ambient : OracleSpec ι}
     [Codec.MessageParser codec]
     (program : OracleComp (unifSpec + (ambient + duplexSpongeOracle StmtIn U)) α)
-    {n : Nat} (h : IsQueryBoundP program queryCounts n) :
-    IsQueryBoundP (transform (δ := δ) codec program).run queryCounts n := by
-  unfold transform
-  simp only [OptionT.run_map]
-  refine (isQueryBoundP_map_iff _ _ _).mpr ?_
+    {n : Nat} (h : IsQueryBoundP program queryCounts n) (state : State StmtIn U) :
+    IsQueryBoundP ((simulateQ (partialHandler (δ := δ) codec) program).run state).run queryCounts
+      n := by
   apply bound_simulateQ_optionState _ _ h
   rintro (coin | ambientQuery | spongeQuery) state
-  · simp [queryCounts, StateT.run_lift, OptionT.run_lift]
-  · simp [queryCounts, StateT.run_lift, OptionT.run_lift]
+  · simp [partialHandler, queryCounts, StateT.run_lift, OptionT.run_lift]
+  · simp [partialHandler, queryCounts, StateT.run_lift, OptionT.run_lift]
   · change IsQueryBoundP (simulateQ _ (((impl (δ := δ) codec spongeQuery).run state).run)) _ 1
     have hstep := impl_isQueryBound (codec := codec) (δ := δ) spongeQuery state
     simpa only [Nat.mul_one] using hstep.simulateQ_of_step_le (cost := 1)
@@ -1113,6 +1115,18 @@ theorem transform_isQueryBound {ι α : Type} {ambient : OracleSpec ι}
         cases t with
         | inl key => simp at ht
         | inr coin => simp [queryCounts])
+
+/-- The complete D2S wrapper preserves the worst-case public query budget, including branches
+that abort. Private coins and ambient queries are not counted. -/
+theorem transform_isQueryBound {ι α : Type} {ambient : OracleSpec ι}
+    [Codec.MessageParser codec]
+    (program : OracleComp (unifSpec + (ambient + duplexSpongeOracle StmtIn U)) α)
+    {n : Nat} (h : IsQueryBoundP program queryCounts n) :
+    IsQueryBoundP (transform (δ := δ) codec program).run queryCounts n := by
+  unfold transform
+  simp only [OptionT.run_map]
+  refine (isQueryBoundP_map_iff _ _ _).mpr ?_
+  exact partialHandler_run_isQueryBound (δ := δ) (codec := codec) program h {}
 
 omit [∀ n, SampleableType (Vector U n)] [DecidableEq StmtIn] [DecidableEq U] in
 private theorem WordKeys.of_bound_zero {α : Type} {p : Run StmtIn U δ codec α}
