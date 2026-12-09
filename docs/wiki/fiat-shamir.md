@@ -5,8 +5,12 @@
 ArkLib implements the basic random-oracle Fiat–Shamir transform and the CO25 overwrite-duplex
 transform. This page describes their protocol interfaces, byte serialization, and completeness
 results. The implementation correspondence for the overwrite duplex is separate from its
-ideal-model security analysis. Both are in the legacy layer, except the interaction-layer
-duplex-sponge compiler described [below](#interaction-layer-duplex-sponge-compiler).
+ideal-model security analysis. The
+[interaction-layer duplex-sponge compiler](#interaction-layer-duplex-sponge-compiler)
+supports general protocol trees.
+
+Use **verifier message** in prose. Existing Lean identifiers such as `pSpec.Challenge` and
+`receiveChallenge` retain their names.
 
 ## Application interface
 
@@ -39,8 +43,8 @@ an aborting Boolean verifier's abort to rejection.
 `InteractiveProtocol.Core.run` delegates to the established round executor, preserving query order.
 `InteractiveProtocol.Core.toReduction_verdict` identifies the compatibility execution with `some`
 applied to this Boolean computation.
-The DSFS generator likewise delegates to the existing message algorithm, retaining its optimized
-termination and permutation query routing.
+The DSFS generator delegates to the full-walk runner, which executes all verifier message handlers
+and routes honest permutation queries to the forward slot.
 
 The exact computation laws `InteractiveProver.compileFiatShamir_eq_sendMessage` and
 `InteractiveVerifier.compileFiatShamir_eq_verify`, and their DSFS counterparts
@@ -110,7 +114,7 @@ The result is a `NonInteractiveArgument.Randomized`. Both completeness predicate
 shared oracle handler and supply uniform private coins internally. The compiler routes the
 salt and the protocol's private draws through the leading slot in
 `unifSpec + (oSpec + fsSpec)`, where `fsSpec` is the canonical
-challenge oracle or the duplex-sponge oracle. The salted completeness theorems use the
+verifier message oracle or the duplex-sponge oracle. The salted completeness theorems use the
 caller's `SampleableType` instance for the salt.
 
 `fiatShamirSalted_completeness` preserves arbitrary completeness error with shared lazy uniform
@@ -139,7 +143,7 @@ The canonical compatibility entry points (CO25 Construction 3.17) live in
 `Canonical/Security/Soundness.lean` exposes soundness and knowledge soundness. Their proofs and
 helpers live in `Canonical/Security/Proofs/`.
 Its generic abstract-salt
-`compileFiatShamir` accepts an abstract salt type as part of the challenge-oracle key.
+`compileFiatShamir` accepts an abstract salt type as part of the verifier message oracle key.
 The state-restoration API takes the original verifier, input language or relation, and a separate
 salt type. An SR prover returns `((x, τ), messages)`; its moves query the existing
 `srVerifierMessageOracle (StmtIn × Salt) pSpec` interface. The product here is query context, not the
@@ -158,13 +162,14 @@ every verifier-message query.
 
 The sampler has type `OracleComp oSpec (Vector U saltLength)` and cannot inspect the statement,
 witness-bearing prover state, or public FS oracle. Canonical perfect-completeness, soundness and
-knowledge-soundness entry points have explicit salt-length parameters. DSFS preserves terminal-work omission and the forward-only
-honest verifier interface.
+knowledge-soundness entry points have explicit salt-length parameters. DSFS runs all protocol
+rounds by default and retains the forward-only honest verifier interface. The optimized prover
+is available separately.
 
 `FiatShamir/Codec.lean` owns the message codec.
-`ArkLib/Security/DuplexSponge/Sponge.lean` owns the ideal-oracle sponge state and operations,
-`ArkLib/Security/DuplexSponge/Oracle.lean` owns the ideal hash and permutation oracles, and
-`DuplexSponge/Construction.lean` owns the DSFS prover and verifier compilers.
+`ArkLib/Security/DuplexSponge/Sponge.lean` owns the ideal-oracle sponge state and operations, and
+`ArkLib/Security/DuplexSponge/Oracle.lean` owns the ideal hash and permutation oracles.
+`DuplexSponge/Construction.lean` owns the legacy DSFS prover and verifier compilers.
 `DuplexSponge/Completeness.lean` exposes perfect and quantitative completeness for the proof
 payload and its byte serialization. The quantitative theorems take a
 `Codec.DecoderBias` for the chosen codec and `NondegenerateRounds` for the protocol schedule.
@@ -177,15 +182,29 @@ interactive protocol, `init : ProbComp σ` for the initial ambient state distrib
 `impl : QueryImpl oSpec (StateT σ ProbComp)` for the ambient handler. Reserve `P` for a prover
 and `R` for a reduction. Both DSFS results use `DuplexSpongeOracleFamily.sampleWithState init` to
 pair the ambient state with one sampled sponge realization and
-`DuplexSpongeOracleFamily.withStatefulOracle impl` to interpret their shared oracles. The premise `IP.PreservesTerminalState impl` requires that challenge handlers
-in rounds omitted by the compiled prover preserve the ambient state.
+`DuplexSpongeOracleFamily.withStatefulOracle impl` to interpret their shared oracles.
+The default full-walk prover executes every verifier message handler, including trailing ones;
+neither headline completeness theorem requires `IP.PreservesTerminalState impl`.
+`DuplexSponge/Optimized.lean` exposes the optimized construction and its conditional completeness
+results in `DuplexSpongeFS.Optimized`. Its construction is in `Optimized/Construction.lean`;
+the conditional proofs are in `Optimized/Completeness.lean`. Optimized-only proof support uses
+`DuplexSpongeFS.Optimized.ProofExecution` and `DuplexSpongeFS.Optimized.Completeness`;
+`DuplexSpongeFS.ProofExecution` and `DuplexSpongeFS.CompletenessError` own the shared reference
+execution and error bounds.
+The `duplexSpongeFiatShamirOptimized` and `duplexSpongeFiatShamirUniformOptimized` entry points stop
+after the last prover message. Both provers run `Prover.processRoundDSFSWith`, which takes the rule
+for absorbing prover messages as an argument. Their completeness results require `IP.PreservesTerminalState impl`,
+discharged by `of_lastIsProverMessage` or `of_unit` when applicable.
 `DuplexSpongeFS.payload_perfectCompleteness_fixed` works with a supplied salt and oracle
 realization, including over an infinite statement type.
 
 `DuplexSponge/Completeness/ReferenceExecution.lean` runs the full reference protocol.
-`MessageLaw.lean` compares proof distributions, `Perfect.lean` establishes support
+`Optimized/Completeness.lean` equates the optimized and full-walk message laws under
+`IP.PreservesTerminalState impl` and derives the optimized results from the full-walk ones.
+`Perfect.lean` establishes support
 inclusion for the reference run, and `Execution.lean` tracks the ambient state
-and proves the compiled argument perfectly complete. `QueryBounds.lean` owns the
+for both variants. `Completeness/FullWalk.lean` identifies the default prover with that reference
+execution and proves its perfect and quantitative completeness. `QueryBounds.lean` owns the
 duplex query-count and rate-block lemmas. `TaggedExecution.lean` and
 `IIDExecution.lean` compare real and independent squeezing, `Capacity.lean` bounds
 the rate-block collision loss, and `Bounds.lean` combines that loss with decoder bias.
@@ -216,32 +235,22 @@ admission debt; native-compiler trust is never allowlisted.
 
 ## Interaction-layer duplex-sponge compiler
 
-`ArkLib/Interactive/FiatShamir/DuplexSponge/` compiles an interaction-layer reduction into a
-salted one-message `NARG.Reduction` over the ambient oracles plus the duplex-sponge oracle.
+`Interactive.DuplexSponge.Reduction.duplexSpongeFiatShamir`, in
+`ArkLib/Interactive/FiatShamir/DuplexSponge/Compiler.lean`, compiles a reduction over
+`Protocol` into a salted one-message `NARG.Reduction`. It accepts prover-message-dependent
+branches and preserves the source `StmtOut` and `WitOut`.
 
-- It uses the sponge and oracles of `ArkLib/Security/DuplexSponge/` (`Sponge.lean`,
-  `Oracle.lean`: `OracleSpec.duplexSpongeOracle`, `OracleSpec.duplexSpongeForwardOracle`, and
-  `OracleSpec.DuplexSpongeOracleFamily`), which the legacy construction also imports, so both
-  layers share one oracle interface.
-- `Codec.lean` defines `Interactive.DuplexSponge.Codec`: fixed-length injective encodings of
-  prover messages and surjective decodings of verifier challenges, indexed by node occurrence
-  in the interaction tree, so the codec may depend on earlier prover messages.
-- `StaticProtocol.lean` defines `Interactive.DuplexSponge.StaticProtocol`, a schedule whose
-  move types do not depend on prover messages. It may start or end with either party. The
-  honest prover stops after the last prover message, as in [CO25, Construction 4.3]. Over a
-  general `Protocol` a message's continuation may depend on its value, so when it sends a
-  message the prover cannot tell whether a challenge follows; stopping early there would mean
-  buffering absorbs until the next squeeze, which reorders oracle queries.
-  `Interactive.Reduction.fiatShamir` instead walks the whole protocol.
-- `Runner.lean` completes a path with the sponge: it absorbs each prover message and decodes
-  each challenge in protocol order (`Interactive.DuplexSponge.completeFromStart`).
-- `Compiler.lean` defines `Interactive.DuplexSponge.Reduction.duplexSpongeFiatShamir`. The
-  proof is a salt and the prover's interaction path. The verifier
-  `Interactive.DuplexSponge.Verifier.duplexSpongeFiatShamirForward` queries only the hash and
-  the forward permutation; `Interactive.DuplexSponge.Verifier.duplexSpongeFiatShamir` lifts
-  it to the full oracle interface that adversaries see. Unlike `Interactive.Reduction.fiatShamir`,
-  the compiled prover returns `()` and drops the source prover's output.
+The honest prover absorbs the salt, then runs the selected branch to completion. At a prover
+message it absorbs the encoded message and follows the subtree selected by its value. At a
+verifier message it obtains the source continuation, squeezes and decodes a message, and applies
+that continuation. `Codec.lean` assigns fixed-length encodings and decodings to individual
+nodes, so they may depend on the preceding prover messages. The proof is `(salt, path)`.
+The source prover's output statement and witness stay local to the prover.
 
-The definitions are computable. `ArkLibTest/Interactive/DuplexSpongeFiatShamir.lean` runs the
-compiled prover and verifier on a one-unit rate. No interaction-layer completeness statement
-exists for this compiler yet; perfect completeness is proved for the legacy construction only.
+`Runner.lean` reconstructs the transcript from the proof. The compiled verifier uses that
+transcript to call the source verifier's `verify`. The forward verifier uses the hash and
+the forward permutation. The full verifier embeds those calls into the oracle interface
+available to the adversary, which also includes the inverse permutation. Both protocol layers
+use the sponge and oracle specifications in `ArkLib/Security/DuplexSponge/`.
+
+The completeness theorems above apply to the legacy compiler.
