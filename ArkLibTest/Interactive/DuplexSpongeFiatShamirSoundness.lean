@@ -48,6 +48,18 @@ private theorem encode_injective : Function.Injective fun m : UInt8 => (#v[m] : 
 private def sc : StaticCodec UInt8 schedule :=
   .message 1 (fun m => #v[m]) encode_injective (.challenge 2 id Function.surjective_id .done)
 
+/-- Read the one-byte message directly from its encoding. -/
+private instance : Codec.MessageParser (StaticCodec.toCodec schedule sc) where
+  parse
+  | ⟨.inl _, _⟩, word => some (word[0]'(by change 0 < 1; decide))
+  | ⟨.inr ⟨_, .inl _⟩, h⟩, _ => nomatch h
+  | ⟨.inr ⟨_, .inr ⟨_, node⟩⟩, _⟩, _ => nomatch node
+  parse_encode node message := by
+    rcases node with ⟨_ | ⟨_, _ | ⟨_, node⟩⟩, h⟩
+    · rfl
+    · exact nomatch h
+    · exact nomatch node
+
 /-- The challenge starts at a full squeeze cursor. -/
 private theorem aligned : sc.ChallengesAligned := ⟨rfl, trivial⟩
 
@@ -478,15 +490,15 @@ private theorem salted_srKnowledgeSoundness (world : StatefulOracle unifSpec amb
       obtain ⟨_, _, _, ⟨⟩⟩ := path
       exact le_of_eq rfl)
 
-/-- DSFS knowledge soundness of the fixture at one sponge query, with the DSFS extractor of the
-completed-view extractor and error `3201/32768`. -/
+/-- DSFS knowledge soundness of the fixture at one sponge query, with `d2sExtractor` applied to
+the completed-view extractor and error `3201/32768`. -/
 theorem knowledgeSoundness (world : StatefulOracle unifSpec ambient) :
     NARG.Verifier.knowledgeSoundnessWith
       (Verifier.duplexSpongeFiatShamir verifier (StaticCodec.toCodec schedule sc) 1)
       (idealWorldWith (StmtIn := UInt8) (U := UInt8) world).toStatefulOracle
       (publicQueryCounts (ι := PEmpty) (StmtIn := UInt8) (U := UInt8)) input
       (output.const (DuplexSponge.Proof UInt8 1 schedule.toProtocol)) 1 decoder
-      (dsfsExtractor (StaticCodec.toCodec schedule sc) (srExtractor world).toNARG)
+      (d2sExtractor (StaticCodec.toCodec schedule sc) (srExtractor world).toNARG)
       (3201 / 32768) := by
   have h := Verifier.duplexSpongeFiatShamir_knowledgeSoundnessWith_of_sr (StmtIn := UInt8)
     schedule sc aligned (fun ⟨.inr ⟨_, .inl _⟩, _⟩ => Nat.two_pos) bias 1 verifier world input

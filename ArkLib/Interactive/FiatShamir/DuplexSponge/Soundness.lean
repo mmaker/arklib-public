@@ -5,9 +5,7 @@ Authors: Chung Thai Nguyen, Yuxi Zheng, Michele Orrù
 -/
 module
 
-public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.DirectVerifierBound
-public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.DecoderBiasHop
-public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.TranslatedProver
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.NativeVerifierCoupling
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.VerifierQueryBound
 
 /-!
@@ -19,21 +17,17 @@ state-restoration sound. The hybrids compose as follows, for the soundness core 
 with at most `Q` sponge queries, followed by the DSFS verifier with at most
 `L = sc.verifierQueryCount δ` sponge queries:
 
-1. the ideal world has the output law of the lazy ideal sponge
-   (`soundnessProgram_duplexSpongeFiatShamir_eq_lazy`);
-2. the lazy sponge is dominated by the simulator with fresh blocks, up to a capacity collision
-   (`prEvent_playGame_lazy_le_simulator`);
-3. fresh blocks and blocks of cached uniform words give the same output and table
-   (`playGame_freshBlock_eq_playWordGame`);
-4. without a collision, the DSFS verifier reads its challenges from the word cache
-   (`prEvent_wordGame_le_direct_of_aligned`), and a collision has probability at most
-   `(Q + L)² / |U|^C` (`prEvent_playWordGame_not_collisionFree_le`);
-5. replacing decoded uniform words by uniform challenges costs the decoder bias
-   (`prEvent_wordDirect_word_le_challenge`);
-6. the last hybrid is the salted Fiat–Shamir game against a translated prover with at most `Q`
-   keyed queries (`playWordGame_challenge_eq_fiatShamir`, `translatedProver_isQueryBound`).
+1. the ideal sponge is bounded by the collision-free sampled history game, plus the capacity
+   collision term `(Q + L)² / |U|^C` (`prEvent_idealProgram_le_historyGame`);
+2. completed word histories reproduce the verification view on collision-free paths, so the
+   native D2S wrapper and direct word verifier dominate the same event
+   (`prEvent_historySoundness_le_nativeWordDirect`);
+3. sampling uniform challenges with uniform decoder preimages costs
+   `Q * bias.max + bias.total` (`prEvent_nativeWordDirect_word_le_challenge`);
+4. the last game is the salted Fiat–Shamir game against `d2sProver` with at most `Q` keyed queries
+   (`playNativeWordGame_challenge_eq_fiatShamir`, `d2sProver_isQueryBound`).
 
-## Main statements
+## Main results
 
 * `prEvent_soundnessProgram_duplexSpongeFiatShamir_le`: the event bound for one adversary.
 * `Verifier.duplexSpongeFiatShamir_soundness`: DSFS soundness from state-restoration soundness of
@@ -71,11 +65,10 @@ with at most `Q` sponge queries, followed by the DSFS verifier with at most
   is at most the main-lemma term, and whenever `L ≤ 4Q` it is at most `25Q² / |U|^C`. The count
   `L` includes the `⌈δ / R⌉` salt-absorption calls of the verifier, which the source's count of
   verifier queries does not list.
-* **No running time.** The translated prover `translatedProver` is noncomputable, so the theorem
-  makes no running-time claim about the reduction. The simulator inside it must recover prover
-  messages from absorbed units, and `StaticCodec` records only that each encoder is injective
-  (`encode_injective`, a `Prop`) without a decidable left inverse, so the recovery is a classical
-  unique choice.
+* **Concrete recovery.** `Codec.MessageParser` supplies the prover-message decoder and its
+  round-trip law. The reduction runs BackTrack and cursor replay to recover each key. It remains
+  noncomputable in Lean because of classical key equality and finite decoder-fiber enumeration;
+  no running-time bound is claimed.
 * **Instances.** The caller supplies `SampleableType` for the challenge types of the protocol and
   of the salted protocol and `DecidableEq` for the challenge nodes of the salted protocol, which
   appear in the statement. The proof chooses `DecidableEq` for the challenge nodes of the protocol
@@ -106,10 +99,11 @@ variable {schedule : StaticProtocol} {δ : Nat}
 
 /-- For an adversary with at most `Q` public sponge queries, the probability of any event of the
 DSFS soundness outcome in the ideal world is at most its probability in the salted Fiat–Shamir
-game against the translated prover, plus the collision term `(Q + L)² / |U|^C` and the decoder
+game against the concrete D2S prover, plus the collision term `(Q + L)² / |U|^C` and decoder
 bias `Q * bias.max + bias.total`, where `L = sc.verifierQueryCount δ`. -/
 theorem prEvent_soundnessProgram_duplexSpongeFiatShamir_le
-    (sc : StaticCodec U schedule) (haligned : sc.ChallengesAligned)
+    (sc : StaticCodec U schedule)
+    [Codec.MessageParser (StaticCodec.toCodec schedule sc)] (haligned : sc.ChallengesAligned)
     (bias : Codec.PositionBias schedule (StaticCodec.toCodec schedule sc))
     (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
     (world : StatefulOracle unifSpec ambient)
@@ -125,7 +119,7 @@ theorem prEvent_soundnessProgram_duplexSpongeFiatShamir_le
         event z] ≤
       Pr{let z ← NARG.Verifier.soundnessProgram (prependSaltVerifier (U := U) V δ).fiatShamir
                   (world.prod (.cached _))
-                  (translatedProver (StaticCodec.toCodec schedule sc) adv)}[event z] +
+                  (d2sProver (StaticCodec.toCodec schedule sc) adv)}[event z] +
         ((Q + sc.verifierQueryCount δ : ℕ) : ℝ≥0∞) ^ 2 /
           (Fintype.card U : ℝ≥0∞) ^ SpongeSize.C U +
         Q * (bias.max : ℝ≥0∞) + (bias.total : ℝ≥0∞) := by
@@ -134,15 +128,17 @@ theorem prEvent_soundnessProgram_duplexSpongeFiatShamir_le
     fun node => (inferInstance : SampleableType (challengeSpec plainRoles schedule.toProtocol node))
   let codec := StaticCodec.toCodec schedule sc
   let core := dsfsSoundnessCore V codec adv
-  have hdirect := prEvent_soundnessProgram_le_wordDirect schedule sc haligned world V adv event
-  have hcollision := prEvent_playWordGame_not_collisionFree_le codec world (wordSampler codec)
-    (liftPublic core) _ (isQueryBoundP_liftPublic_dsfsSoundnessCore schedule sc V adv hQ)
-  have hbias := prEvent_wordDirect_word_le_challenge bias world V adv Q hQ event
-  have hfiatShamir := (playWordGame_challenge_eq_fiatShamir world V codec adv).prEvent_eq event
-  simp only [prEvent_map] at hfiatShamir
-  refine hdirect.trans ?_
-  refine (add_le_add hcollision hbias).trans (le_of_eq ?_)
-  rw [hfiatShamir]
+  have hi := (soundnessProgram_duplexSpongeFiatShamir_eq_lazy V codec world adv).trans
+    (experiment_idealWorldWith_evalDistEq_lazy world core).symm
+  rw [hi.prEvent_eq event]
+  have hhistory := prEvent_idealProgram_le_historyGame (δ := δ) schedule sc world core
+    (Q + sc.verifierQueryCount δ)
+    (isQueryBoundP_liftPublic_dsfsSoundnessCore schedule sc V adv hQ) event
+  have hword := prEvent_historySoundness_le_nativeWordDirect schedule sc haligned world V adv event
+  have hbias := prEvent_nativeWordDirect_word_le_challenge bias world V adv Q hQ event
+  have hFS := (playNativeWordGame_challenge_eq_fiatShamir V codec world adv).prEvent_eq event
+  refine hhistory.trans ((add_le_add (hword.trans hbias) le_rfl).trans (le_of_eq ?_))
+  rw [hFS]
   ring
 
 end EventBound
@@ -163,7 +159,8 @@ The differences from the source theorem are listed in the module docstring. -/
 theorem Verifier.duplexSpongeFiatShamir_soundness
     (schedule : StaticProtocol)
     [∀ node, SampleableType (challengeSpec plainRoles schedule.toProtocol node)]
-    (sc : StaticCodec U schedule) (haligned : sc.ChallengesAligned)
+    (sc : StaticCodec U schedule)
+    [Codec.MessageParser (StaticCodec.toCodec schedule sc)] (haligned : sc.ChallengesAligned)
     (bias : Codec.PositionBias schedule (StaticCodec.toCodec schedule sc)) (δ : Nat)
     [DecidableEq (ChallengeNode plainRoles (saltedProtocol U δ schedule.toProtocol))]
     [∀ q, SampleableType (challengeSpec plainRoles (saltedProtocol U δ schedule.toProtocol) q)]
@@ -189,10 +186,10 @@ theorem Verifier.duplexSpongeFiatShamir_soundness
     adv.val Q adv.property (NARG.soundnessFailure inputRelation outputRelation)
   have hCanon : Pr{let z ← NARG.Verifier.soundnessProgram
                       (prependSaltVerifier (U := U) V δ).fiatShamir (world.prod (.cached _))
-                      (translatedProver (StaticCodec.toCodec schedule sc) adv.val)}[
+                      (d2sProver (StaticCodec.toCodec schedule sc) adv.val)}[
       NARG.soundnessFailure inputRelation outputRelation z] ≤ ε := by
     rw [← NARG.Verifier.soundnessProgram_failureMass]
-    exact hFS _ ⟨translatedProver _ adv.val, translatedProver_isQueryBound _ adv.val adv.property⟩
+    exact hFS _ ⟨d2sProver _ adv.val, d2sProver_isQueryBound _ adv.val adv.property⟩
   have hDSFS := hEvent.trans
     (add_le_add_left (add_le_add_left (add_le_add_left hCanon _) _) _)
   rw [← NARG.Verifier.soundnessProgram_failureMass] at hDSFS

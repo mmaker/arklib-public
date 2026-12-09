@@ -6,9 +6,7 @@ Authors: Chung Thai Nguyen, Yuxi Zheng, Michele Orrù
 module
 
 public import ArkLib.Interactive.NonInteractive.ExtractionMarginal
-public import ArkLib.Interactive.FiatShamir.DuplexSponge.KnowledgeSoundness.DirectExtractionBound
-public import ArkLib.Interactive.FiatShamir.DuplexSponge.KnowledgeSoundness.ExtractionBias
-public import ArkLib.Interactive.FiatShamir.DuplexSponge.KnowledgeSoundness.ExtractionFiatShamir
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.KnowledgeSoundness.NativeExtractionDirect
 
 /-!
 # Knowledge soundness of duplex-sponge Fiat–Shamir
@@ -16,30 +14,22 @@ public import ArkLib.Interactive.FiatShamir.DuplexSponge.KnowledgeSoundness.Extr
 The DSFS verifier `Verifier.duplexSpongeFiatShamir V codec δ` of a static codec is knowledge sound
 in the ideal duplex-sponge world whenever the salted Fiat–Shamir verifier
 `(prependSaltVerifier V δ).fiatShamir` is knowledge sound. The DSFS extractor is
-`dsfsExtractor codec E`, built from the salted Fiat–Shamir extractor `E`. For an adversary with
+`d2sExtractor codec E`, built from the salted Fiat–Shamir extractor `E`. For an adversary with
 at most `Q` sponge queries, followed by the DSFS verifier with at most
 `L = sc.verifierQueryCount δ` sponge queries, the hybrids of the extraction program compose as
 follows:
 
-1. the ideal world has the output law of the lazy ideal sponge
-   (`experiment_idealWorldWith_evalDistEq_lazy`), and the extraction program has the law of its
-   normal form (`playGame_extractionProgram_evalDistEq_normal`);
-2. the lazy sponge is dominated by the simulator with fresh blocks, up to a capacity collision
-   (`prEvent_playGame_lazy_le_simulator`);
-3. a collision has probability at most `(Q + L)² / |U|^C`
-   (`playGame_freshBlock_eq_playWordGame`, `prEvent_playWordGame_not_collisionFree_le`,
-   `isQueryBoundP_liftPublic_dsfsExtractionNormal`);
-4. fresh blocks with the extractor's filled words are the word game followed by the extraction
-   tail (`playGame_freshBlock_extraction_evalDistEq`);
-5. without a collision, the DSFS verifier reads its challenges from the word cache
-   (`prEvent_wordGameThen_le_direct`);
-6. replacing decoded uniform words by uniform challenges costs the decoder bias
-   (`prEvent_directExtraction_word_le_challenge`);
-7. the last hybrid is the salted Fiat–Shamir extraction game against a translated prover with
-   at most `Q` keyed queries (`wordGameThen_challenge_eq_fiatShamirExtraction`,
-   `translatedProverWithOutput_isQueryBound`).
+1. the ideal game is bounded by the concrete D2S game with the readout of the tagged logs,
+   plus the capacity collision term `(Q + L)² / |U|^C` (`prEvent_idealExtraction_le_native`);
+2. the concrete D2S prover and direct verifier retain their actual query logs on the uniform
+   word source, and the canonical extractor runs from the same ambient state and cache
+   (`prEvent_trackedExtraction_le_nativeWordGame`);
+3. switching to uniform verifier messages with uniform decoder preimages costs
+   `Q * bias.max + bias.total` (`prEvent_nativeWordGameThen_word_le_challenge`);
+4. the last game is salted Fiat–Shamir extraction against `d2sProver`, with at most `Q` keyed
+   queries (`nativeWordGameThen_challenge_eq_fiatShamirExtraction`, `d2sProver_isQueryBound`).
 
-## Main statements
+## Main results
 
 * `prEvent_extractionProgram_duplexSpongeFiatShamir_le`: the event bound for one adversary.
 * `Verifier.duplexSpongeFiatShamir_knowledgeSoundnessWith`: DSFS knowledge soundness from
@@ -62,13 +52,12 @@ relation, a finite inhabited statement type, rate alignment, one salt in the pre
 * **Extractor interface.** The extractor of [CO25, Definition 3.6] is a deterministic algorithm
   that receives the instance, the argument string and the prover's query-answer trace. The
   extractor here (`Extractor.StraightLine`) also reads private coins and the verifier's query log;
-  `dsfsExtractor` uses the coins to fill challenge words.
-* **No running time.** The translated prover and `dsfsExtractor` are noncomputable, so there is no
-  running-time claim. The replay parses squeeze keys and absorbed units by classical unique choice,
-  because `StaticCodec` records only that its encoders are injective (`encode_injective`, a `Prop`)
-  and has no decidable left inverse.
+  `d2sExtractor` uses the coins to complete words from the rate units in the trace.
+* **Concrete recovery.** The replay runs BackTrack and `Codec.MessageParser`, whose round-trip
+  law is an explicit interface requirement. Classical key equality and finite sampling remain
+  noncomputable in Lean. No running-time bound is claimed.
 * **Instances.** The caller supplies `DecidableEq` for the challenge nodes of the protocol and of
-  the salted protocol. Both appear in the statement, since `dsfsExtractor` takes them as
+  the salted protocol. Both appear in the statement, since `d2sExtractor` takes them as
   instance arguments; the caller also supplies `SampleableType` for the challenge types.
 
 ## References
@@ -98,12 +87,13 @@ variable {schedule : StaticProtocol} {δ : Nat}
   {WitIn : StmtIn → Type} {outputRelation : PromiseRelation StmtOut}
 
 /-- For an adversary with at most `Q` public sponge queries, the probability of any event of the
-DSFS extraction program with the extractor `dsfsExtractor E` in the ideal world is at most the
-probability of the transported event in the salted Fiat–Shamir extraction program of the
-translated prover with outputs, plus the collision term `(Q + L)² / |U|^C` and the decoder bias
+DSFS extraction program with the extractor `d2sExtractor codec E` in the ideal world is at most the
+probability of the transported event in salted Fiat–Shamir extraction against the concrete
+D2S prover, plus the collision term `(Q + L)² / |U|^C` and the decoder bias
 `Q * bias.max + bias.total`, where `L = sc.verifierQueryCount δ`. -/
 theorem prEvent_extractionProgram_duplexSpongeFiatShamir_le
-    (sc : StaticCodec U schedule) (haligned : sc.ChallengesAligned)
+    (sc : StaticCodec U schedule)
+    [Codec.MessageParser (StaticCodec.toCodec schedule sc)] (haligned : sc.ChallengesAligned)
     (hpos : ∀ node, 0 < (StaticCodec.toCodec schedule sc).challengeSize node)
     (bias : Codec.PositionBias schedule (StaticCodec.toCodec schedule sc))
     (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
@@ -125,12 +115,12 @@ theorem prEvent_extractionProgram_duplexSpongeFiatShamir_le
     Pr{let z ← (idealWorldWith (StmtIn := StmtIn) (U := U) world).toStatefulOracle.experiment
         (NARG.extractionProgram
           (Verifier.duplexSpongeFiatShamir V (StaticCodec.toCodec schedule sc) δ)
-          (fun stmt => (D stmt).reader) (dsfsExtractor (StaticCodec.toCodec schedule sc) E)
+          (fun stmt => (D stmt).reader) (d2sExtractor (StaticCodec.toCodec schedule sc) E)
           adv)}[event z] ≤
       Pr{let z ← (world.prod (.cached _)).experiment
           (NARG.extractionProgram (prependSaltVerifier (U := U) V δ).fiatShamir
             (fun stmt => (saltedDecoder outputRelation (D stmt)).reader) E
-            (translatedProverWithOutput (StaticCodec.toCodec schedule sc) adv))}[
+            (d2sProver (StaticCodec.toCodec schedule sc) adv))}[
           event ⟨z.1, proofOutcome z.2.1, z.2.2⟩] +
         ((Q + sc.verifierQueryCount δ : ℕ) : ℝ≥0∞) ^ 2 /
           (Fintype.card U : ℝ≥0∞) ^ SpongeSize.C U +
@@ -139,14 +129,18 @@ theorem prEvent_extractionProgram_duplexSpongeFiatShamir_le
       SampleableType (Move plainRoles (node.val.position schedule.toProtocol)) :=
     fun node => (inferInstance : SampleableType (challengeSpec plainRoles schedule.toProtocol node))
   let codec := StaticCodec.toCodec schedule sc
-  have hdirect := prEvent_extractionProgram_le_directExtraction sc haligned hpos V world D E adv Q
-    hQ event
-  have hbias := prEvent_directExtraction_word_le_challenge D E sc bias world V adv Q hQ event
+  have hideal := prEvent_idealExtraction_le_native sc D E haligned world V adv Q hQ event
+  have htracked := prEvent_trackedExtraction_le_nativeWordGame sc D E haligned hpos world V
+    adv event
+  have hbias := prEvent_nativeWordGameThen_word_le_challenge bias world
+    (nativeDirectLoggedPrefix V codec adv) (nativeDirectExtractionPost D E world codec)
+    (isChargeBound_nativeDirectLoggedPrefix bias V adv Q hQ) event
   have hfiatShamir :=
-    (wordGameThen_challenge_eq_fiatShamirExtraction D E world sc V adv).prEvent_eq event
+    (nativeWordGameThen_challenge_eq_fiatShamirExtraction D E world codec V adv).prEvent_eq event
   simp only [prEvent_map] at hfiatShamir
-  refine hdirect.trans ((add_le_add le_rfl (hbias.trans_eq (by rw [hfiatShamir]))).trans
-    (le_of_eq ?_))
+  rw [hfiatShamir] at hbias
+  simp only [ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_natCast] at hbias
+  refine hideal.trans ((add_le_add (htracked.trans hbias) le_rfl).trans_eq ?_)
   ring
 
 end EventBound
@@ -160,17 +154,19 @@ knowledge sound in the Fiat–Shamir world `world.prod (.cached _)` with extract
 `saltedDecoder outputRelation (D stmt)` and error `ε`, against provers making at most `Q` keyed
 challenge queries. Then the DSFS verifier `Verifier.duplexSpongeFiatShamir V codec δ` is knowledge
 sound in the ideal duplex-sponge world `idealWorldWith world` with decoder `D` and extractor
-`dsfsExtractor codec E`, against adversaries making at most `Q` hash and permutation queries,
+`d2sExtractor codec E`, against adversaries making at most `Q` hash and permutation queries,
 with error `ε + (Q + L)² / |U|^C + Q * bias.max + bias.total`, where
 `L = sc.verifierQueryCount δ` bounds the sponge queries of the verifier.
 
-The extractor makes no sponge queries: it replays the simulator's bookkeeping on the logged
-sponge entries, fills the challenge words with private coins and runs `E` on the rebuilt
-Fiat–Shamir logs. The differences from the source theorem are listed in the module docstring. -/
+The extractor runs D2STrace on the tagged prover and verifier logs. BackTrack recovers the
+verifier-message keys, and LookAhead completes the corresponding words with private coins.
+It runs `E` on the translated Fiat–Shamir logs without querying the sponge. See the module
+docstring for the differences from the source theorem. -/
 theorem Verifier.duplexSpongeFiatShamir_knowledgeSoundnessWith
     (schedule : StaticProtocol)
     [∀ node, SampleableType (challengeSpec plainRoles schedule.toProtocol node)]
-    (sc : StaticCodec U schedule) (haligned : sc.ChallengesAligned)
+    (sc : StaticCodec U schedule)
+    [Codec.MessageParser (StaticCodec.toCodec schedule sc)] (haligned : sc.ChallengesAligned)
     (hpos : ∀ node, 0 < (StaticCodec.toCodec schedule sc).challengeSize node)
     (bias : Codec.PositionBias schedule (StaticCodec.toCodec schedule sc)) (δ : Nat)
     [DecidableEq (ChallengeNode plainRoles schedule.toProtocol)]
@@ -199,17 +195,17 @@ theorem Verifier.duplexSpongeFiatShamir_knowledgeSoundnessWith
       (idealWorldWith (StmtIn := StmtIn) (U := U) world).toStatefulOracle
       (publicQueryCounts (ι := ι) (StmtIn := StmtIn) (U := U)) inputRelation
       (PromiseRelation.const outputRelation (Proof U δ schedule.toProtocol)) Q D
-      (dsfsExtractor (StaticCodec.toCodec schedule sc) E)
+      (d2sExtractor (StaticCodec.toCodec schedule sc) E)
       (ε + ((Q + sc.verifierQueryCount δ : ℕ) : ℝ≥0∞) ^ 2 /
           (Fintype.card U : ℝ≥0∞) ^ SpongeSize.C U + Q * bias.max + bias.total) := by
   intro adv
   refine ⟨NARG.Verifier.experiment_adaptiveExtractionGame_marginal (StmtOut := fun _ => StmtOut)
     (WitIn := inputRelation.Witness) _ _ _ _ adv.val, le_rfl, ?_⟩
-  obtain ⟨_, _, bound⟩ := hKS ⟨translatedProverWithOutput (StaticCodec.toCodec schedule sc)
-    adv.val, translatedProverWithOutput_isQueryBound _ adv.val adv.property⟩
+  obtain ⟨_, _, bound⟩ := hKS ⟨d2sProver (StaticCodec.toCodec schedule sc)
+    adv.val, d2sProver_isQueryBound _ adv.val adv.property⟩
   have hbad := (NARG.Verifier.experiment_adaptiveExtractionGame_bad_eq
     (StmtOut := fun _ => StmtOut) _ _ inputRelation _ _
-    (translatedProverWithOutput (StaticCodec.toCodec schedule sc) adv.val)
+    (d2sProver (StaticCodec.toCodec schedule sc) adv.val)
     (fun stmt => (saltedDecoder outputRelation (D stmt)).judgement.valid)).symm.trans_le bound
   refine (le_of_eq (NARG.Verifier.experiment_adaptiveExtractionGame_bad_eq
     (StmtOut := fun _ => StmtOut) _ _ inputRelation _ _ adv.val
@@ -223,12 +219,13 @@ theorem Verifier.duplexSpongeFiatShamir_knowledgeSoundnessWith
 soundness.** If the salted verifier `prependSaltVerifier V δ`
 is state-restoration knowledge sound with the state-restoration extractor `E` and the
 Fiat–Shamir translations of the salted decoders, then the DSFS verifier is knowledge sound with
-the extractor `dsfsExtractor codec E.toNARG` and the error of
+the extractor `d2sExtractor codec E.toNARG` and the error of
 `Verifier.duplexSpongeFiatShamir_knowledgeSoundnessWith`. -/
 theorem Verifier.duplexSpongeFiatShamir_knowledgeSoundnessWith_of_sr
     (schedule : StaticProtocol)
     [∀ node, SampleableType (challengeSpec plainRoles schedule.toProtocol node)]
-    (sc : StaticCodec U schedule) (haligned : sc.ChallengesAligned)
+    (sc : StaticCodec U schedule)
+    [Codec.MessageParser (StaticCodec.toCodec schedule sc)] (haligned : sc.ChallengesAligned)
     (hpos : ∀ node, 0 < (StaticCodec.toCodec schedule sc).challengeSize node)
     (bias : Codec.PositionBias schedule (StaticCodec.toCodec schedule sc)) (δ : Nat)
     [DecidableEq (ChallengeNode plainRoles schedule.toProtocol)]
@@ -257,7 +254,7 @@ theorem Verifier.duplexSpongeFiatShamir_knowledgeSoundnessWith_of_sr
       (idealWorldWith (StmtIn := StmtIn) (U := U) world).toStatefulOracle
       (publicQueryCounts (ι := ι) (StmtIn := StmtIn) (U := U)) inputRelation
       (PromiseRelation.const outputRelation (Proof U δ schedule.toProtocol)) Q D
-      (dsfsExtractor (StaticCodec.toCodec schedule sc) E.toNARG)
+      (d2sExtractor (StaticCodec.toCodec schedule sc) E.toNARG)
       (ε + ((Q + sc.verifierQueryCount δ : ℕ) : ℝ≥0∞) ^ 2 /
           (Fintype.card U : ℝ≥0∞) ^ SpongeSize.C U + Q * bias.max + bias.total) := by
   refine Verifier.duplexSpongeFiatShamir_knowledgeSoundnessWith schedule sc haligned hpos bias δ V

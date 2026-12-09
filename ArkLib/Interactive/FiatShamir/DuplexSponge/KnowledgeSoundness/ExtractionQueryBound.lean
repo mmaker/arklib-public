@@ -110,9 +110,35 @@ variable [DecidableEq U] [DecidableEq (ChallengeNode plainRoles schedule.toProto
       (ambient + keyedChallengeSpec StmtIn (saltedProtocol U δ schedule.toProtocol))
       (Protocol.narg (Path (saltedProtocol U δ schedule.toProtocol))) WitIn (saltedFamily WitOut))
 
+omit [DecidableEq StmtIn] [DecidableEq U]
+  [DecidableEq (ChallengeNode plainRoles schedule.toProtocol)]
+  [DecidableEq (ChallengeNode plainRoles (saltedProtocol U δ schedule.toProtocol))]
+  [∀ q, SampleableType (challengeSpec plainRoles (saltedProtocol U δ schedule.toProtocol) q)]
+  [∀ n, SampleableType (Vector U n)] in
+/-- The logged adversary and DSFS verifier together use at most `Q + verifierQueryCount`
+public sponge queries. -/
+theorem isQueryBoundP_dsfsLoggedPrefix (sc : StaticCodec U schedule)
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
+      (Protocol.narg (Proof U δ schedule.toProtocol)) ProverOut) {Q : ℕ}
+    (hQ : adv.nargProgram.IsQueryBoundP (publicQueryCounts (ι := ι) (StmtIn := StmtIn)
+      (U := U)) Q) :
+    (dsfsLoggedPrefix V (StaticCodec.toCodec schedule sc) adv).IsQueryBoundP
+      (publicQueryCounts (ι := ι) (StmtIn := StmtIn) (U := U))
+      (Q + sc.verifierQueryCount δ) := by
+  unfold dsfsLoggedPrefix
+  refine isQueryBoundP_bind ((isQueryBoundP_withQueryLog_iff _ _ _).mpr hQ) fun zl _ => ?_
+  rcases zl with ⟨⟨stmt, proof, out⟩, log⟩
+  dsimp only
+  rw [← map_eq_pure_bind]
+  exact (isQueryBoundP_map_iff _ _ _).mpr
+    (isQueryBoundP_liftComp_public
+      (isQueryBoundP_withQueryLog_duplexSpongeFiatShamir_decide sc V stmt proof))
+
 /-- The DSFS extraction program in normal form makes at most `Q + verifierQueryCount` public
 sponge queries when the adversary makes at most `Q`. -/
 private theorem isQueryBoundP_dsfsExtractionNormal (sc : StaticCodec U schedule)
+    [Codec.MessageParser (StaticCodec.toCodec schedule sc)]
     (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ schedule.toProtocol)) ProverOut) {Q : ℕ}
@@ -121,12 +147,9 @@ private theorem isQueryBoundP_dsfsExtractionNormal (sc : StaticCodec U schedule)
     (dsfsExtractionNormal V (StaticCodec.toCodec schedule sc) D E adv).IsQueryBoundP
       (publicQueryCounts (ι := ι) (StmtIn := StmtIn) (U := U))
       (Q + sc.verifierQueryCount δ) := by
-  unfold dsfsExtractionNormal dsfsLoggedPrefix
-  simp only [bind_assoc, LawfulMonad.pure_bind]
-  rw [← Nat.add_zero (Q + sc.verifierQueryCount δ), Nat.add_assoc]
-  refine isQueryBoundP_bind ((isQueryBoundP_withQueryLog_iff _ _ _).mpr hQ) fun zl _ => ?_
-  refine isQueryBoundP_bind (isQueryBoundP_liftComp_public
-    (isQueryBoundP_withQueryLog_duplexSpongeFiatShamir_decide sc V _ _)) fun d _ => ?_
+  unfold dsfsExtractionNormal
+  rw [← Nat.add_zero (Q + sc.verifierQueryCount δ)]
+  refine isQueryBoundP_bind (isQueryBoundP_dsfsLoggedPrefix sc V adv hQ) fun d _ => ?_
   rw [← Nat.add_zero 0]
   refine isQueryBoundP_bind (isQueryBoundP_liftComp_zero _ fun t => id) fun words _ => ?_
   exact isQueryBoundP_liftComp_zero _ fun t => by rcases t with t | t <;> exact id
@@ -135,6 +158,7 @@ private theorem isQueryBoundP_dsfsExtractionNormal (sc : StaticCodec U schedule)
 program makes at most `Q + verifierQueryCount` sponge queries in the hybrid interface when the
 adversary makes at most `Q` public sponge queries. -/
 theorem isQueryBoundP_liftPublic_dsfsExtractionNormal (sc : StaticCodec U schedule)
+    [Codec.MessageParser (StaticCodec.toCodec schedule sc)]
     (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ schedule.toProtocol)) ProverOut) {Q : ℕ}
@@ -145,5 +169,28 @@ theorem isQueryBoundP_liftPublic_dsfsExtractionNormal (sc : StaticCodec U schedu
       (hybridSpongeCounts (ι := ι) (StmtIn := StmtIn) (U := U) (δ := δ)
         (protocol := schedule.toProtocol)) (Q + sc.verifierQueryCount δ) :=
   isQueryBoundP_liftPublic (isQueryBoundP_dsfsExtractionNormal D E sc V adv hQ)
+
+omit [∀ n, SampleableType (Vector U n)] in
+/-- The native extraction tail adds no public sponge query to the logged prefix. -/
+theorem isQueryBoundP_liftPublic_d2sExtractionProgram [SampleableType U]
+    (sc : StaticCodec U schedule)
+    [Codec.MessageParser (StaticCodec.toCodec schedule sc)]
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
+      (Protocol.narg (Proof U δ schedule.toProtocol)) ProverOut) {Q : ℕ}
+    (hQ : adv.nargProgram.IsQueryBoundP (publicQueryCounts (ι := ι) (StmtIn := StmtIn)
+      (U := U)) Q) :
+    (liftPublic (δ := δ) (codec := StaticCodec.toCodec schedule sc)
+        (NARG.extractionProgram
+          (Verifier.duplexSpongeFiatShamir V (StaticCodec.toCodec schedule sc) δ)
+          (fun stmt => (D stmt).reader) (d2sExtractor (StaticCodec.toCodec schedule sc) E)
+          adv)).IsQueryBoundP
+      (hybridSpongeCounts (ι := ι) (StmtIn := StmtIn) (U := U) (δ := δ)
+        (protocol := schedule.toProtocol)) (Q + sc.verifierQueryCount δ) := by
+  rw [extractionProgram_eq_nativeExtractionTail]
+  apply isQueryBoundP_liftPublic
+  rw [← Nat.add_zero (Q + sc.verifierQueryCount δ)]
+  refine isQueryBoundP_bind (isQueryBoundP_dsfsLoggedPrefix sc V adv hQ) fun _ _ => ?_
+  exact isQueryBoundP_liftComp_zero _ fun t => by rcases t with t | t <;> exact id
 
 end Interactive.DuplexSponge

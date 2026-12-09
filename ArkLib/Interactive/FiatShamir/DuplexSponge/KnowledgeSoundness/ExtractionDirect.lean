@@ -176,6 +176,7 @@ variable [∀ n, SampleableType (Vector U n)]
 /-- A simulator step programmed from the cached word oracle keeps the cache keys the programmed
 keys. -/
 private theorem cacheMatches_simulatorStep (codec : Codec protocol U)
+    [Codec.MessageParser codec]
     (sampler : QueryImpl (challengeWordSpec StmtIn U δ codec) ProbComp)
     (q : (duplexSpongeOracle StmtIn U).Domain) (w : WordState StmtIn U δ codec)
     (hw : CacheMatches codec w) :
@@ -312,7 +313,8 @@ private theorem wordViewRun_cache_keys (sc : StaticCodec U schedule)
 
 /-- Outside a collision, the DSFS verifier's sponge run leaves the word cache keyed by the keys
 programmed before it and the path keys, for an aligned static codec with nonempty challenges. -/
-private theorem spongeRun_cache_keys (sc : StaticCodec U schedule) (haligned : sc.ChallengesAligned)
+private theorem spongeRun_cache_keys (sc : StaticCodec U schedule)
+    [Codec.MessageParser (StaticCodec.toCodec schedule sc)] (haligned : sc.ChallengesAligned)
     (hpos : ∀ node, 0 < (StaticCodec.toCodec schedule sc).challengeSize node)
     (sampler : QueryImpl (challengeWordSpec StmtIn U δ (StaticCodec.toCodec schedule sc))
       ProbComp)
@@ -396,6 +398,7 @@ private theorem spongeRun_cache_keys (sc : StaticCodec U schedule) (haligned : s
 DSFS verifier's sponge run on its view and final word cache has, on a collision-free table, at
 most the event probability of the continuation of the direct verifier's word view. -/
 private theorem prEvent_spongeRun_le_wordViewRun (sc : StaticCodec U schedule)
+    [Codec.MessageParser (StaticCodec.toCodec schedule sc)]
     (haligned : sc.ChallengesAligned)
     (hpos : ∀ node, 0 < (StaticCodec.toCodec schedule sc).challengeSize node)
     (world : StatefulOracle.{0, 0, 0, 0} unifSpec ambient) (a : world.State)
@@ -557,7 +560,8 @@ theorem prEvent_wordGameThen_le_direct {StmtOut : Type}
     (E : Extractor.StraightLine
       (ambient + keyedChallengeSpec StmtIn (saltedProtocol U δ schedule.toProtocol))
       (Protocol.narg (Path (saltedProtocol U δ schedule.toProtocol))) WitIn (saltedFamily WitOut))
-    (sc : StaticCodec U schedule) (haligned : sc.ChallengesAligned)
+    (sc : StaticCodec U schedule)
+    [Codec.MessageParser (StaticCodec.toCodec schedule sc)] (haligned : sc.ChallengesAligned)
     (hpos : ∀ node, 0 < (StaticCodec.toCodec schedule sc).challengeSize node)
     (world : StatefulOracle unifSpec ambient)
     (sampler : QueryImpl (challengeWordSpec StmtIn U δ (StaticCodec.toCodec schedule sc))
@@ -613,5 +617,96 @@ theorem prEvent_wordGameThen_le_direct {StmtOut : Type}
     simp only [prEvent_norm]
 
 end Main
+
+/-! ## Reading the verifier view and the final cache -/
+
+section WordViewAndCache
+
+variable {protocol : Protocol}
+  [DecidableEq StmtIn] [DecidableEq U] [DecidableEq (ChallengeNode plainRoles protocol)]
+
+local notation "Words" c => challengeWordSpec StmtIn U δ c
+local notation "Key" p => StmtIn × Vector U δ × ChallengeNode plainRoles p
+
+/-- Read the direct verifier's view and the words at the requested keys. -/
+def wordViewAndCacheProgram (codec : Codec protocol U) (stmt : StmtIn)
+    (proof : Proof U δ protocol) (keys : List (Key protocol)) :
+    OracleComp (Words codec) (PlainView protocol proof.2 × (Words codec).QueryCache) := do
+  let view ← wordViewProgram codec stmt proof
+  let cache ← readWords codec keys
+  pure (view, cache)
+
+omit [SpongeUnit U] [SpongeSize U] in
+private theorem run_readWords_of_domain (codec : Codec protocol U)
+    (sampler : QueryImpl (Words codec) ProbComp) (keys : List (Key protocol))
+    (cache : (Words codec).QueryCache)
+    (hkeys : ∀ key, (cache key).isSome ↔ key ∈ keys) :
+    (simulateQ sampler.withCaching (readWords codec keys)).run cache = pure (cache, cache) := by
+  rw [run_readWords_of_cached codec sampler keys cache fun k => (hkeys k).mpr]
+  congr 2
+  refine QueryCache.ext fun k => ?_
+  simp only [QueryCache.ofFn_apply]
+  split_ifs with hk
+  · rfl
+  · cases hc : cache k with
+    | none => rfl
+    | some w => exact (hk ((hkeys k).mp (by simp only [hc, Option.isSome_some]))).elim
+
+omit [SpongeUnit U] [SpongeSize U] in
+/-- Completing the view from already cached words leaves the cache unchanged. -/
+theorem run_wordViewProgram_of_cached (codec : Codec protocol U)
+    (sampler : QueryImpl (Words codec) ProbComp) (stmt : StmtIn)
+    (proof : Proof U δ protocol) (cache : (Words codec).QueryCache)
+    (view : PlainView protocol proof.2)
+    (hview : completeWith protocol proof.2
+      (fun q => (cache (stmt, proof.1, q)).map Prod.fst) = some view) :
+    (simulateQ sampler.withCaching (wordViewProgram codec stmt proof)).run cache =
+      pure (view, cache) := by
+  apply QueryImpl.run_simulateQ_withCaching_eq_pure_of_toPartialImpl
+  rw [simulateQ_toPartialImpl_wordViewProgram, hview]
+  rfl
+
+omit [SpongeUnit U] [SpongeSize U] in
+/-- Reading the view and all cached words is deterministic when the cache completes the verifier
+view and its domain is precisely the given keys. -/
+theorem run_wordViewAndCacheProgram_of_cached (codec : Codec protocol U)
+    (sampler : QueryImpl (Words codec) ProbComp) (stmt : StmtIn)
+    (proof : Proof U δ protocol) (keys : List (Key protocol)) (cache : (Words codec).QueryCache)
+    (view : PlainView protocol proof.2)
+    (hview : completeWith protocol proof.2
+      (fun q => (cache (stmt, proof.1, q)).map Prod.fst) = some view)
+    (hkeys : ∀ k, (cache k).isSome ↔ k ∈ keys) :
+    (simulateQ sampler.withCaching (wordViewAndCacheProgram codec stmt proof keys)).run cache =
+      pure ((view, cache), cache) := by
+  simp only [wordViewAndCacheProgram, simulateQ_bind, StateT.run_bind,
+    run_wordViewProgram_of_cached codec sampler stmt proof cache view hview,
+    run_readWords_of_domain codec sampler keys cache hkeys, simulateQ_pure, StateT.run_pure,
+    LawfulMonad.pure_bind]
+
+variable {schedule : StaticProtocol}
+  [DecidableEq (ChallengeNode plainRoles schedule.toProtocol)]
+
+omit [SpongeUnit U] [SpongeSize U] in
+/-- Reading exactly the old cache keys and the verifier's path keys returns the final cache. -/
+theorem run_wordViewAndCacheProgram_evalDistEq (sc : StaticCodec U schedule)
+    (sampler : QueryImpl (challengeWordSpec StmtIn U δ (StaticCodec.toCodec schedule sc)) ProbComp)
+    (stmt : StmtIn) (proof : Proof U δ schedule.toProtocol)
+    (keys : List (Key schedule.toProtocol))
+    (cache : (challengeWordSpec StmtIn U δ (StaticCodec.toCodec schedule sc)).QueryCache)
+    (hkeys : ∀ k, (cache k).isSome ∨
+      k ∈ (schedule.pathNodes proof.2).map (fun q => (stmt, proof.1, q)) ↔ k ∈ keys) :
+    (simulateQ sampler.withCaching
+      (wordViewAndCacheProgram (StaticCodec.toCodec schedule sc) stmt proof keys)).run cache =ᵈ
+      (fun r => ((r.1, r.2), r.2)) <$> (simulateQ sampler.withCaching
+        (wordViewProgram (StaticCodec.toCodec schedule sc) stmt proof)).run cache := by
+  unfold wordViewAndCacheProgram
+  simp only [simulateQ_bind, StateT.run_bind, simulateQ_pure, StateT.run_pure,
+    map_eq_pure_bind]
+  refine EvalDistEq.bind_congr_of_support _ fun r hr => ?_
+  have hdom : ∀ k, (r.2 k).isSome ↔ k ∈ keys :=
+    fun k => (wordViewRun_cache_keys sc sampler stmt proof cache hr k).trans (hkeys k)
+  rw [run_readWords_of_domain _ sampler keys r.2 hdom, LawfulMonad.pure_bind]
+
+end WordViewAndCache
 
 end Interactive.DuplexSponge

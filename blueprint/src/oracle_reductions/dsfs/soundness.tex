@@ -2,6 +2,8 @@ This section concerns the verifier of the interaction-layer compiler of
 \Cref{def:dsfs_interaction_compiler} over a static schedule. Fix a finite alphabet \(\Alphabet\)
 with sponge rate \(\SpongeRate\) and capacity \(\SpongeCapacity\), a salt length
 \(\SaltLength\), a finite inhabited statement type, and a stateful ambient world.
+The codec additionally supplies a concrete partial parser for each prover-message encoding,
+with the round-trip law that parsing an encoded message returns that message.
 
 \begin{definition}[Static codec and rate alignment]
   \label{def:dsfs_interaction_static_codec}
@@ -43,18 +45,16 @@ with sponge rate \(\SpongeRate\) and capacity \(\SpongeCapacity\), a salt length
   \uses{def:dsfs_interaction_static_codec, def:dsfs_interaction_decoder_bias}
 \end{definition}
 
-\begin{lemma}[Ideal sponge to the challenge-word game]
+\begin{lemma}[Ideal sponge to sampled histories]
   \label{lem:dsfs_interaction_word_game}
-  In the ideal duplex-sponge world, any event of the soundness program is bounded by the same
-  event, or a capacity collision in the final table, in the challenge-word game. In that game the
-  D2S simulator answers sponge queries and programs the squeezed blocks of honest squeeze inputs
-  from a cache of uniform encoded challenges. The proof replaces the eagerly sampled sponge by the
-  lazy sponge, bounds the lazy sponge by the simulator with fresh blocks until a capacity
-  collision, and shows that fresh blocks and blocks of cached uniform words give the same output
-  and table.
-  \lean{Interactive.DuplexSponge.prEvent_soundnessProgram_le_playWordGame}
+  For a program with at most \(q\) sponge queries, the probability of an ideal-world event is
+  at most its probability on collision-free sampled histories plus
+  \(q^2/|\Alphabet|^{\SpongeCapacity}\). The history game samples fresh sponge responses and
+  records which blocks of a challenge word each squeeze returns. The proof replaces the eager
+  ideal world by the lazy sponge and compares its fresh draws until the first capacity collision.
+  \lean{Interactive.DuplexSponge.prEvent_idealProgram_le_historyGame}
   \leanok
-  \uses{def:dsfs_interaction_compiler, def:dsfs_oracle_distribution}
+  \uses{def:dsfs_interaction_compiler, lem:dsfs_interaction_collision}
 \end{lemma}
 
 \begin{lemma}[Capacity collisions]
@@ -68,12 +68,13 @@ with sponge rate \(\SpongeRate\) and capacity \(\SpongeCapacity\), a salt length
 
 \begin{lemma}[Direct verifier]
   \label{lem:dsfs_interaction_direct_verifier}
-  For a rate-aligned static codec, the soundness event of the ideal world is bounded by a
-  capacity collision in the challenge-word game, plus the event in the word game where the
-  verifier reads its challenges from the word cache instead of the sponge. Outside a collision,
-  an honest squeeze input determines its squeeze key, so the simulator programmed the verifier's
-  squeezes with the cached words.
-  \lean{Interactive.DuplexSponge.prEvent_soundnessProgram_le_wordDirect}
+  For a rate-aligned static codec, the collision-free history game is dominated by the game that
+  runs the concrete D2S adversary and the direct verifier. On a collision-free path, replaying
+  the sampled table recovers the verifier's view. Completing the recorded squeeze histories into
+  whole words preserves the returned rate units, so the word cache recovers the same view.
+  Both verifiers decide from the same ambient state. In the D2S game the sponge reconstruction
+  can then be removed by presampling the verifier's word queries.
+  \lean{Interactive.DuplexSponge.prEvent_historySoundness_le_nativeWordDirect}
   \leanok
   \uses{lem:dsfs_interaction_word_game, def:dsfs_interaction_static_codec,
     def:dsfs_interaction_salted_verifier}
@@ -84,20 +85,21 @@ with sponge rate \(\SpongeRate\) and capacity \(\SpongeCapacity\), a salt length
   Replacing decoded uniform words by uniform challenges with uniform preimages in the game with
   the direct verifier costs at most
   \(\PublicOracleQueryBound\cdot\max_i\DSFSCodecBias{i}+\sum_i\DSFSCodecBias{i}\).
-  \lean{Interactive.DuplexSponge.prEvent_wordDirect_word_le_challenge}
+  \lean{Interactive.DuplexSponge.prEvent_nativeWordDirect_word_le_challenge}
   \leanok
   \uses{lem:dsfs_interaction_direct_verifier, def:dsfs_interaction_soundness_budget}
 \end{lemma}
 
 \begin{lemma}[Translated prover]
   \label{lem:dsfs_interaction_translated_prover}
-  The game with uniform challenges and the direct verifier has the output law of the salted
-  Fiat--Shamir soundness game against the translated prover, which runs the adversary against
-  its own simulator and answers its block queries from keyed Fiat--Shamir challenges. The
-  translated prover makes at most \(\PublicOracleQueryBound\) keyed queries.
-  \lean{Interactive.DuplexSponge.translatedProver,
-    Interactive.DuplexSponge.translatedProver_isQueryBound,
-    Interactive.DuplexSponge.playWordGame_challenge_eq_fiatShamir}
+  With uniform challenges and uniform decoder preimages, the native word game with the direct
+  verifier has the output law of the salted Fiat--Shamir soundness game against the D2S prover.
+  This prover runs the adversary against a sponge simulator. BackTrack and cursor replay
+  recover the key of an honest squeeze, whose blocks are read from the word for that key.
+  The translated prover makes at most \(\PublicOracleQueryBound\) keyed queries.
+  \lean{Interactive.DuplexSponge.d2sProver,
+    Interactive.DuplexSponge.d2sProver_isQueryBound,
+    Interactive.DuplexSponge.playNativeWordGame_challenge_eq_fiatShamir}
   \leanok
   \uses{def:dsfs_interaction_salted_verifier}
 \end{lemma}
@@ -166,33 +168,38 @@ with sponge rate \(\SpongeRate\) and capacity \(\SpongeCapacity\), a salt length
       verifier's \(\lceil\SaltLength/\SpongeRate\rceil\) salt-absorption calls, which the
       source's count of verifier queries does not list. This comparison uses the authors'
       current manuscript source of \cite{CO25}; it was not checked against the ePrint revision.
-    \item No running time is claimed. The translated prover recovers prover messages from
-      absorbed symbols by classical unique choice, because the codec records only that its
-      encoders are injective, and it is noncomputable.
+    \item No running time is claimed. The translated prover recovers prover messages by a finite
+      BackTrack scan, cursor replay and the supplied message parser. Classical key equality and
+      finite decoder-fiber enumeration remain noncomputable in Lean.
   \end{itemize}
 \end{remark}
 
 \begin{definition}[DSFS extractor]
   \label{def:dsfs_interaction_extractor}
-  Given a straight-line extractor \(E\) of the salted Fiat--Shamir verifier, the DSFS extractor
-  replays the simulator's bookkeeping on the sponge entries of the prover's and the verifier's
-  logs, fills the challenge words at the programmed word keys with private coins, rebuilds the
-  Fiat--Shamir logs of the translated prover and of the verifier, and runs \(E\). It makes no
-  sponge query. A DSFS output decoder induces the salted output decoder that reads the same proof,
-  output and verdict.
-  \lean{Interactive.DuplexSponge.dsfsExtractor, Interactive.DuplexSponge.saltedDecoder}
+  Given a straight-line extractor \(E\) of the salted Fiat--Shamir verifier, run D2STrace on the
+  tagged prover and verifier query logs. BackTrack recovers verifier-message keys from the
+  observed sponge calls. LookAhead retains the observed rate blocks for each key and samples the
+  missing word units with private coins. The DSFS extractor runs \(E\) with the resulting
+  Fiat--Shamir logs and cached replies, sampling a fresh uniform reply for a missing key.
+  It returns no witness if trace translation fails and makes no public sponge query.
+  The induced salted output decoder reads the same proof, output and verdict.
+  \lean{Interactive.DuplexSponge.d2sExtractor,
+    Interactive.DuplexSponge.TraceTransform.d2sTrace,
+    Interactive.DuplexSponge.saltedDecoder}
   \leanok
   \uses{lem:dsfs_interaction_translated_prover, def:dsfs_interaction_salted_verifier}
 \end{definition}
 
 \begin{lemma}[Extraction hybrids]
   \label{lem:dsfs_interaction_direct_extraction}
-  For a rate-aligned static codec whose challenges have positive encoded length, any event of
-  the DSFS extraction program with the extractor of \Cref{def:dsfs_interaction_extractor} is
-  bounded by \((\PublicOracleQueryBound+L)^2/|\Alphabet|^{\SpongeCapacity}\) plus the event in
-  the challenge-word game with the direct verifier followed by the extraction step on the final
-  word cache.
-  \lean{Interactive.DuplexSponge.prEvent_extractionProgram_le_directExtraction}
+  For a rate-aligned static codec with positive encoded lengths for verifier messages, the ideal
+  extraction event is bounded by \((\PublicOracleQueryBound+L)^2/|\Alphabet|^{\SpongeCapacity}\) plus
+  the event in the native word game. On collision-free histories the completed words give
+  D2STrace the same rate units as the actual sponge log. This lets the reduction use the
+  concrete D2S prover and direct verifier, then give \(E\) their actual translated logs and
+  the final keyed cache in the same ambient world.
+  \lean{Interactive.DuplexSponge.prEvent_idealExtraction_le_native,
+    Interactive.DuplexSponge.prEvent_trackedExtraction_le_nativeWordGame}
   \leanok
   \uses{def:dsfs_interaction_extractor, lem:dsfs_interaction_word_game,
     lem:dsfs_interaction_collision, lem:dsfs_interaction_direct_verifier}
@@ -201,15 +208,15 @@ with sponge rate \(\SpongeRate\) and capacity \(\SpongeCapacity\), a salt length
 \begin{lemma}[Decoder-bias hop and translated prover for extraction]
   \label{lem:dsfs_interaction_extraction_fiat_shamir}
   In the game of \Cref{lem:dsfs_interaction_direct_extraction}, replacing decoded uniform words
-  by uniform challenges costs at most
-  \(\PublicOracleQueryBound\cdot\max_i\DSFSCodecBias{i}+\sum_i\DSFSCodecBias{i}\). The game with
-  uniform challenges has the output law of the salted Fiat--Shamir extraction program against
-  the translated prover that also returns the adversary's output; that prover makes at most
+  by uniform verifier messages with uniform decoder preimages costs at most
+  \(\PublicOracleQueryBound\cdot\max_i\DSFSCodecBias{i}+\sum_i\DSFSCodecBias{i}\).
+  The resulting game has the output law of the salted Fiat--Shamir extraction experiment against
+  the concrete D2S prover, which also forwards the original adversary's output and makes at most
   \(\PublicOracleQueryBound\) keyed queries.
-  \lean{Interactive.DuplexSponge.prEvent_directExtraction_word_le_challenge,
-    Interactive.DuplexSponge.translatedProverWithOutput,
-    Interactive.DuplexSponge.translatedProverWithOutput_isQueryBound,
-    Interactive.DuplexSponge.wordGameThen_challenge_eq_fiatShamirExtraction}
+  \lean{Interactive.DuplexSponge.prEvent_nativeWordGameThen_word_le_challenge,
+    Interactive.DuplexSponge.isChargeBound_nativeDirectLoggedPrefix,
+    Interactive.DuplexSponge.nativeWordGameThen_challenge_eq_fiatShamirExtraction,
+    Interactive.DuplexSponge.d2sProver_isQueryBound}
   \leanok
   \uses{lem:dsfs_interaction_direct_extraction, lem:dsfs_interaction_bias_hop,
     lem:dsfs_interaction_translated_prover}
@@ -258,8 +265,8 @@ with sponge rate \(\SpongeRate\) and capacity \(\SpongeCapacity\), a salt length
     \item The extractor of \cite[Definition~3.6]{CO25} is a deterministic algorithm that receives
       the instance, the argument string and the prover's query-answer trace. The extractor here
       also reads private coins and the verifier's query log.
-    \item No running time is claimed: the translated prover and the extractor are noncomputable,
-      because the codec records only that its encoders are injective and has no decidable left
-      inverse.
+    \item The codec supplies a partial message parser with a round-trip law. The reduction runs
+      BackTrack and LookAhead, and the Lean definitions also use classical key equality and
+      finite decoder-fiber sampling. The theorem gives a query bound and an error bound.
   \end{itemize}
 \end{remark}

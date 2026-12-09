@@ -588,21 +588,11 @@ section Programmed
 variable [SpongeSize U] [SpongeUnit U] [DecidableEq StmtIn] [DecidableEq U] {δ : Nat}
   {protocol : Protocol}
 
-/-- A parsed squeeze key has its input as honest input. -/
-private theorem honestSqueezeInput_of_parseSqueezeKey {codec : Codec protocol U}
-    {table : SpongeTable StmtIn U} {input : CanonicalSpongeState U}
-    {key : SqueezeKey StmtIn U δ protocol} (h : parseSqueezeKey codec table input = some key) :
-    honestSqueezeInput codec table key = some input := by
-  unfold parseSqueezeKey at h
-  split_ifs at h with hunique
-  cases h
-  exact (Classical.choose_spec hunique).1
-
 /-- In a simulator run of a forward-oracle program whose replay against the final table answers
 forward queries only at the given inputs, every newly programmed entry has an honest input among
 those inputs, outside a collision. -/
 theorem simulatorRun_programmed [∀ n, SampleableType (Vector U n)] {τ : Type}
-    (codec : Codec protocol U)
+    (codec : Codec protocol U) [Codec.MessageParser codec]
     (source : QueryImpl (squeezeBlockSpec StmtIn U δ protocol + unifSpec) (StateT τ ProbComp))
     (hcoins : ∀ n, source (.inr n) = StateT.lift (query (spec := unifSpec) n)) {α : Type}
     (inputs : List (CanonicalSpongeState U))
@@ -684,7 +674,7 @@ theorem simulatorRun_programmed [∀ n, SampleableType (Vector U n)] {τ : Type}
           rcases List.mem_cons.mp he' with rfl | hold
           · refine Or.inr ⟨input, hin, ?_⟩
             have hhonest : honestSqueezeInput codec w.1.table key = some input :=
-              honestSqueezeInput_of_parseSqueezeKey
+              honestSqueezeInput_of_recoverSqueezeKey _ _ _ _
               (parseSqueezeKey_of_freshSqueezeKey hkey)
             have htable : z.2.1.table = (newer ++ [.forward input p.1]) ++ w.1.table := by
               rw [hnewer, he]; simp

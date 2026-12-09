@@ -6,7 +6,7 @@ Authors: Chung Thai Nguyen, Yuxi Zheng, Michele Orrù
 module
 
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.KnowledgeSoundness.ExtractionGames
-public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.DecoderBiasHop
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.NativeDirect
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.StaticCodec
 
 /-!
@@ -24,6 +24,9 @@ proof path at most once, and the source decision makes no charged query.
 ## Main statements
 
 * `prEvent_directExtraction_word_le_challenge`: the hop for the direct extraction game.
+* `isChargeBound_nativeDirectLoggedPrefix`: the same charge bound for the native prover and
+  direct verifier with their exact logs. The native bias hop applies this bound before running
+  the cache-only extraction tail.
 -/
 
 @[expose] public section
@@ -95,7 +98,8 @@ variable [SpongeUnit U] [Fintype U] [∀ n, SampleableType (Vector U n)]
 /-- **Decoder-bias hop with a tail.** Replacing the word sampler by the challenge sampler in
 `wordGameThen` costs at most the weighted budget of the prefix, whatever the tail. -/
 private theorem prEvent_wordGameThen_word_le_challenge {α β : Type}
-    {codec : Codec schedule.toProtocol U} (bias : Codec.PositionBias schedule codec)
+    {codec : Codec schedule.toProtocol U}
+    [Codec.MessageParser codec] (bias : Codec.PositionBias schedule codec)
     (world : StatefulOracle unifSpec ambient)
     (pre : OracleComp (hybridSpec ambient StmtIn U δ codec) α)
     (post : α → (challengeWordSpec StmtIn U δ codec).QueryCache →
@@ -132,6 +136,7 @@ theorem prEvent_directExtraction_word_le_challenge {StmtOut : Type}
       (ambient + keyedChallengeSpec StmtIn (saltedProtocol U δ schedule.toProtocol))
       (Protocol.narg (Path (saltedProtocol U δ schedule.toProtocol))) WitIn (saltedFamily WitOut))
     (sc : StaticCodec U schedule)
+    [Codec.MessageParser (StaticCodec.toCodec schedule sc)]
     (bias : Codec.PositionBias schedule (StaticCodec.toCodec schedule sc))
     (world : StatefulOracle unifSpec ambient)
     (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
@@ -155,5 +160,63 @@ theorem prEvent_directExtraction_word_le_challenge {StmtOut : Type}
     (isChargeBound_directLoggedPrefix bias V adv Q hQ) event).trans_eq ?_
   push_cast
   rw [add_assoc]
+
+end Interactive.DuplexSponge
+
+
+/-! ## The native logged prefix -/
+
+namespace Interactive.DuplexSponge
+
+open OracleComp OracleSpec Interaction PFunctor FreeM
+open scoped NNReal
+
+variable {ι StmtIn U : Type} {ambient : OracleSpec ι} [SpongeSize U] [SpongeUnit U]
+  {δ : Nat} {protocol : Protocol} {schedule : StaticProtocol}
+  [DecidableEq StmtIn] [DecidableEq U] [∀ n, SampleableType (Vector U n)]
+  [SampleableType U] [∀ node, SampleableType (challengeSpec plainRoles schedule.toProtocol node)]
+
+local notation "Words" c => unifSpec + (ambient + challengeWordSpec StmtIn U δ c)
+
+private theorem isChargeBound_withQueryLog {κ α : Type} {spec : OracleSpec κ}
+    {program : OracleComp spec α} {charge : κ → ℝ≥0} {budget : ℝ≥0}
+    (h : IsChargeBound program charge budget) :
+    IsChargeBound program.withQueryLog charge budget := by
+  apply (isChargeBound_map_iff' Prod.fst program.withQueryLog).1
+  have hforget : Prod.fst <$> program.withQueryLog = program :=
+    loggingOracle.fst_map_run_simulateQ program
+  rwa [hforget]
+
+/-- The native prover and direct verifier retain their own query logs for the extractor. -/
+def nativeDirectLoggedPrefix {StmtOut : Type}
+    {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) → Type}
+    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    (codec : Codec protocol U) [Codec.MessageParser codec]
+    (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
+      (Protocol.narg (Proof U δ protocol)) ProverOut) :
+    OracleComp (Words codec)
+      (((StmtIn × (proof : Proof U δ protocol) × ProverOut ⟨proof, ()⟩) ×
+          QueryLog (Words codec)) × (Option StmtOut × QueryLog (Words codec))) := do
+  let p ← (D2SQuery.transformTotal codec adv.nargProgram).withQueryLog
+  let d ← (nativeDirectDecide V codec p.1.1 p.1.2.1).withQueryLog
+  pure (p, d)
+
+/-- The logged prefix has the same charge bound as the native prover and direct verifier. -/
+theorem isChargeBound_nativeDirectLoggedPrefix {StmtOut : Type}
+    {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
+    {codec : Codec schedule.toProtocol U} [Codec.MessageParser codec]
+    (bias : Codec.PositionBias schedule codec)
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
+      (Protocol.narg (Proof U δ schedule.toProtocol)) ProverOut) (Q : ℕ)
+    (hQ : adv.nargProgram.IsQueryBoundP
+      (publicQueryCounts (ι := ι) (StmtIn := StmtIn) (U := U)) Q) :
+    IsChargeBound (nativeDirectLoggedPrefix V codec adv)
+      (nativeWordCharge (ambient := ambient) bias) (Q * bias.max + bias.total) := by
+  refine IsChargeBound.bind (isChargeBound_withQueryLog
+    (isChargeBound_transformTotal bias _ Q hQ)) fun p => ?_
+  exact (IsChargeBound.bind (B₂ := 0)
+    (isChargeBound_withQueryLog (isChargeBound_nativeDirectDecide bias V p.1.1 p.1.2.1))
+    fun _ => isChargeBound_pure _).mono (add_zero _).le
 
 end Interactive.DuplexSponge
