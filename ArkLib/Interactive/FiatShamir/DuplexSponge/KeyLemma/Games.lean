@@ -34,7 +34,7 @@ variable {ι StmtIn StmtOut U : Type} {ambient : OracleSpec ι} {δ : Nat} {prot
 and path are represented by `Proof`. The logs use the corresponding `saltedPath` keys. -/
 structure Output (ambient : OracleSpec ι) (StmtIn StmtOut U : Type) (δ : Nat)
     (protocol : Protocol)
-    (ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) → Type) where
+    (ProverOut : Transcript (Protocol.narg (Proof U δ protocol)) → Type) where
   statement : StmtIn
   proof : Proof U δ protocol
   proverOut : ProverOut ⟨proof, ()⟩
@@ -42,7 +42,7 @@ structure Output (ambient : OracleSpec ι) (StmtIn StmtOut U : Type) (δ : Nat)
   proverLog : QueryLog (ambient + keyedChallengeSpec StmtIn (saltedProtocol U δ protocol))
   verifierLog : QueryLog (ambient + keyedChallengeSpec StmtIn (saltedProtocol U δ protocol))
 
-variable {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) → Type}
+variable {ProverOut : Transcript (Protocol.narg (Proof U δ protocol)) → Type}
 
 local notation "ProverResult" =>
   (StmtIn × (proof : Proof U δ protocol) × ProverOut (Sigma.mk proof ()))
@@ -72,7 +72,7 @@ def observeD2STrace (codec : Codec protocol U) [Codec.MessageParser codec]
 
 /-- The logged prefix followed by a trace translation that uses only private coins. -/
 def hyb0Program
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (codec : Codec protocol U) [Codec.MessageParser codec]
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ protocol)) ProverOut) :
@@ -103,8 +103,8 @@ theorem observeD2STrace_evalDistEq_fillHistories [∀ n, SampleableType (Vector 
 theorem isQueryBoundP_hyb0Program {schedule : StaticProtocol}
     [DecidableEq (ChallengeNode plainRoles schedule.toProtocol)]
     (sc : StaticCodec U schedule) [Codec.MessageParser (StaticCodec.toCodec schedule sc)]
-    {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    {ProverOut : Transcript (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ schedule.toProtocol)) ProverOut) {Q : ℕ}
     (hQ : adv.nargProgram.IsQueryBoundP (publicQueryCounts (ι := ι) (StmtIn := StmtIn)
@@ -124,7 +124,7 @@ variable [VCVCompatible StmtIn] [VCVCompatible U]
 The adversary is a total adaptive prover, so the outer abort branch is unreachable. -/
 noncomputable def hyb0
     (world : StatefulOracle unifSpec ambient)
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (codec : Codec protocol U) [Codec.MessageParser codec]
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ protocol)) ProverOut) :

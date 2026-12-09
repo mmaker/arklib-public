@@ -37,7 +37,7 @@ with at most `Q` sponge queries, followed by the DSFS verifier with at most
 
 * **Static codec.** `StaticCodec` fixes, at each position of a static schedule, the encoded size
   and the encoder or decoder function, independently of the earlier messages. The output
-  statement type and the output relation are constant (`Oracle.PromiseRelation.const`).
+  statement type and the output language are independent of the transcript.
 * **Finite statements.** `StmtIn` is finite and inhabited (`VCVCompatible`), because the ideal
   world samples the whole hash function eagerly.
 * **Alignment.** Every challenge starts at a full squeeze cursor (`StaticCodec.ChallengesAligned`).
@@ -83,7 +83,7 @@ with at most `Q` sponge queries, followed by the DSFS verifier with at most
 
 namespace Interactive.DuplexSponge
 
-open OracleComp OracleSpec Oracle Interaction PFunctor FreeM Interaction.TwoParty.Lens
+open OracleComp OracleSpec Interaction PFunctor FreeM Interaction.TwoParty.Lens
 open scoped ENNReal
 
 variable {ι StmtIn StmtOut U : Type} {ambient : OracleSpec ι} [SpongeUnit U] [SpongeSize U]
@@ -105,9 +105,9 @@ theorem prEvent_soundnessProgram_duplexSpongeFiatShamir_le
     (sc : StaticCodec U schedule)
     [Codec.MessageParser (StaticCodec.toCodec schedule sc)] (haligned : sc.ChallengesAligned)
     (bias : Codec.PositionBias schedule (StaticCodec.toCodec schedule sc))
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (world : StatefulOracle unifSpec ambient)
-    {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
+    {ProverOut : Transcript (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ schedule.toProtocol)) ProverOut) (Q : ℕ)
     (hQ : adv.nargProgram.IsQueryBoundP (publicQueryCounts (ι := ι) (StmtIn := StmtIn)
@@ -164,30 +164,28 @@ theorem Verifier.duplexSpongeFiatShamir_soundness
     (bias : Codec.PositionBias schedule (StaticCodec.toCodec schedule sc)) (δ : Nat)
     [DecidableEq (ChallengeNode plainRoles (saltedProtocol U δ schedule.toProtocol))]
     [∀ q, SampleableType (challengeSpec plainRoles (saltedProtocol U δ schedule.toProtocol) q)]
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (world : StatefulOracle unifSpec ambient)
-    (inputRelation : PromiseRelation StmtIn) (outputRelation : PromiseRelation StmtOut)
+    (inputLanguage : Set StmtIn) (outputLanguage : Set StmtOut)
     (Q : ℕ) (ε : ℝ≥0∞)
-    (hSR : (prependSaltVerifier (U := U) V δ).srSoundness world fsKeyedCounts inputRelation
-      (PromiseRelation.const outputRelation (Path (saltedProtocol U δ schedule.toProtocol))) Q ε) :
+    (hSR : (prependSaltVerifier (U := U) V δ).srSoundness world fsKeyedCounts inputLanguage
+      outputLanguage Q ε) :
     (Verifier.duplexSpongeFiatShamir V (StaticCodec.toCodec schedule sc) δ).soundness
       (idealWorldWith (StmtIn := StmtIn) (U := U) world).toStatefulOracle
-      (publicQueryCounts (ι := ι) (StmtIn := StmtIn) (U := U)) inputRelation
-      (PromiseRelation.const outputRelation (Proof U δ schedule.toProtocol)) Q
+      (publicQueryCounts (ι := ι) (StmtIn := StmtIn) (U := U)) inputLanguage outputLanguage Q
       (ε + ((Q + sc.verifierQueryCount δ : ℕ) : ℝ≥0∞) ^ 2 / (Fintype.card U : ℝ≥0∞) ^ SpongeSize.C U
          + Q * bias.max + bias.total) := by
   classical
   have hFS := ((prependSaltVerifier (U := U) V δ).fiatShamir_soundness_iff_sr fsKeyedCounts Q
-    world inputRelation
-    (PromiseRelation.const outputRelation (Path (saltedProtocol U δ schedule.toProtocol))) ε).2 hSR
+    world inputLanguage outputLanguage ε).2 hSR
   unfold NARG.Verifier.soundness AdversaryModel.soundness
   intro Out adv
   have hEvent := prEvent_soundnessProgram_duplexSpongeFiatShamir_le sc haligned bias V world
-    adv.val Q adv.property (NARG.soundnessFailure inputRelation outputRelation)
+    adv.val Q adv.property (NARG.soundnessFailure inputLanguage outputLanguage)
   have hCanon : Pr{let z ← NARG.Verifier.soundnessProgram
                       (prependSaltVerifier (U := U) V δ).fiatShamir (world.prod (.cached _))
                       (d2sProver (StaticCodec.toCodec schedule sc) adv.val)}[
-      NARG.soundnessFailure inputRelation outputRelation z] ≤ ε := by
+      NARG.soundnessFailure inputLanguage outputLanguage z] ≤ ε := by
     rw [← NARG.Verifier.soundnessProgram_failureMass]
     exact hFS _ ⟨d2sProver _ adv.val, d2sProver_isQueryBound _ adv.val adv.property⟩
   have hDSFS := hEvent.trans

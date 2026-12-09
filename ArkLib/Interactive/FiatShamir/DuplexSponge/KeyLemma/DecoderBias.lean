@@ -27,14 +27,14 @@ variable {ι StmtIn StmtOut U : Type} {ambient : OracleSpec ι} {δ : Nat}
   {schedule : StaticProtocol} [SpongeUnit U] [SpongeSize U]
   [DecidableEq StmtIn] [DecidableEq U] [∀ n, SampleableType (Vector U n)]
   [DecidableEq (ChallengeNode plainRoles schedule.toProtocol)]
-  {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
+  {ProverOut : Transcript (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
   (sc : StaticCodec U schedule) [Codec.MessageParser (StaticCodec.toCodec schedule sc)]
 
 local notation "C" => StaticCodec.toCodec schedule sc
 
 omit [DecidableEq (ChallengeNode plainRoles schedule.toProtocol)] in
 private theorem loggedProgram_isQueryBound
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ schedule.toProtocol)) ProverOut) {Q : ℕ}
     (hQ : adv.nargProgram.IsQueryBoundP
@@ -72,7 +72,7 @@ theorem hyb1_hyb2_tv_le [Fintype U] [SampleableType U]
       SampleableType (Move plainRoles (q.val.position schedule.toProtocol))]
     (bias : Codec.PositionBias schedule C)
     (world : StatefulOracle unifSpec ambient)
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ schedule.toProtocol)) ProverOut) {Q : ℕ}
     (hQ : adv.nargProgram.IsQueryBoundP
@@ -96,7 +96,7 @@ theorem directWordGame_word_challenge_tv_le [Fintype U] [SampleableType U]
       SampleableType (Move plainRoles (q.val.position schedule.toProtocol))]
     (bias : Codec.PositionBias schedule C)
     (world : StatefulOracle unifSpec ambient)
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ schedule.toProtocol)) ProverOut) {Q : ℕ}
     (hQ : adv.nargProgram.IsQueryBoundP

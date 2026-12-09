@@ -578,9 +578,9 @@ theorem idealWorldWith_withImports_impl [VCVCompatible StmtIn] [VCVCompatible U]
 the soundness core against the fixed realization. -/
 private theorem soundnessProgram_duplexSpongeFiatShamir_eq_eager [VCVCompatible StmtIn]
     [VCVCompatible U]
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut)) (codec : Codec protocol U)
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut) (codec : Codec protocol U)
     (world : StatefulOracle unifSpec ambient)
-    {Out : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) → Type}
+    {Out : Transcript (Protocol.narg (Proof U δ protocol)) → Type}
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ protocol)) Out) :
     NARG.Verifier.soundnessProgram (Verifier.duplexSpongeFiatShamir V codec δ)
@@ -632,9 +632,9 @@ theorem experiment_idealWorldWith_evalDistEq_lazy [VCVCompatible StmtIn] [VCVCom
 /-- The DSFS soundness program in the ideal world is the soundness core run in that world. -/
 private theorem soundnessProgram_duplexSpongeFiatShamir_eq_experiment [VCVCompatible StmtIn]
     [VCVCompatible U]
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut)) (codec : Codec protocol U)
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut) (codec : Codec protocol U)
     (world : StatefulOracle unifSpec ambient)
-    {Out : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) → Type}
+    {Out : Transcript (Protocol.narg (Proof U δ protocol)) → Type}
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ protocol)) Out) :
     NARG.Verifier.soundnessProgram (Verifier.duplexSpongeFiatShamir V codec δ)
@@ -653,9 +653,9 @@ private theorem soundnessProgram_duplexSpongeFiatShamir_eq_experiment [VCVCompat
 soundness core run against the lazy ideal oracle from the empty table. -/
 theorem soundnessProgram_duplexSpongeFiatShamir_eq_lazy [VCVCompatible StmtIn]
     [VCVCompatible U] [∀ n, SampleableType (Vector U n)]
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut)) (codec : Codec protocol U)
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut) (codec : Codec protocol U)
     (world : StatefulOracle unifSpec ambient)
-    {Out : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) → Type}
+    {Out : Transcript (Protocol.narg (Proof U δ protocol)) → Type}
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ protocol)) Out) :
     NARG.Verifier.soundnessProgram (Verifier.duplexSpongeFiatShamir V codec δ)

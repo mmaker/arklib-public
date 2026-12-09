@@ -44,7 +44,7 @@ key recovery does not choose an existential transcript.
 
 namespace Interactive.DuplexSponge
 
-open OracleComp OracleSpec Oracle Interaction PFunctor FreeM Interaction.TwoParty.Lens
+open OracleComp OracleSpec Interaction PFunctor FreeM Interaction.TwoParty.Lens
 
 variable {ι StmtIn U : Type} {ambient : OracleSpec ι} {δ : Nat} {protocol : Protocol}
 
@@ -146,7 +146,7 @@ noncomputable def fiatShamirProverLog (codec : Codec protocol U) [Codec.MessageP
 /-- Complete a salted path with the challenges of a keyed cache, if all are cached. -/
 def keyedView (keyed : (keyedChallengeSpec StmtIn (saltedProtocol U δ protocol)).QueryCache)
     (stmt : StmtIn) (path : Path (saltedProtocol U δ protocol)) :
-    Option (PlainView (saltedProtocol U δ protocol) path) :=
+    Option (TranscriptAt plainRoles (saltedProtocol U δ protocol) path) :=
   completeWith (saltedProtocol U δ protocol) path fun q => keyed (stmt, q)
 
 end Logs
@@ -184,14 +184,14 @@ on the salted transcript, answering its keyed queries from the keyed challenges 
 uniform challenges. It fails when a challenge of the salted path is missing. Its interface has
 no sponge. -/
 noncomputable def extractWithWords (codec : Codec protocol U)
-    [Codec.MessageParser codec] {WitIn : StmtIn → Type}
-    {WitOut : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) → Type}
+    [Codec.MessageParser codec] {WitIn : Type}
+    {WitOut : Transcript (Protocol.narg (Proof U δ protocol)) → Type}
     (E : Extractor.StraightLine (ambient + keyedChallengeSpec StmtIn (saltedProtocol U δ protocol))
-      (Protocol.narg (Path (saltedProtocol U δ protocol))) WitIn (saltedFamily WitOut))
-    (stmt : StmtIn) (tr : Transcript plainRoles (Protocol.narg (Proof U δ protocol)))
+      (Protocol.narg (Path (saltedProtocol U δ protocol))) StmtIn WitIn (saltedFamily WitOut))
+    (stmt : StmtIn) (tr : Transcript (Protocol.narg (Proof U δ protocol)))
     (out : WitOut tr) (proveLog : QueryLog (ambient + duplexSpongeOracle StmtIn U))
     (verifyLog : QueryLog ambient) (words : (challengeWordSpec StmtIn U δ codec).QueryCache) :
-    OracleComp (unifSpec + ambient) (Option (WitIn stmt)) :=
+    OracleComp (unifSpec + ambient) (Option WitIn) :=
   let keyed := keyedCacheOf words
   match keyedView keyed stmt (saltedPath tr.1) with
   | none => pure none
@@ -209,12 +209,12 @@ the word keys of the programmed blocks with those blocks written in (`fillWords`
 query. The replay runs BackTrack and the supplied message parser; classical equality in the
 programmed-key cache is the remaining noncomputable operation. -/
 noncomputable def dsfsExtractor (codec : Codec protocol U)
-    [Codec.MessageParser codec] {WitIn : StmtIn → Type}
-    {WitOut : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) → Type}
+    [Codec.MessageParser codec] {WitIn : Type}
+    {WitOut : Transcript (Protocol.narg (Proof U δ protocol)) → Type}
     (E : Extractor.StraightLine (ambient + keyedChallengeSpec StmtIn (saltedProtocol U δ protocol))
-      (Protocol.narg (Path (saltedProtocol U δ protocol))) WitIn (saltedFamily WitOut)) :
+      (Protocol.narg (Path (saltedProtocol U δ protocol))) StmtIn WitIn (saltedFamily WitOut)) :
     Extractor.StraightLine (ambient + duplexSpongeOracle StmtIn U)
-      (Protocol.narg (Proof U δ protocol)) WitIn WitOut :=
+      (Protocol.narg (Proof U δ protocol)) StmtIn WitIn WitOut :=
   fun stmt tr out proveLog verifyLog => OptionT.mk do
     let sim := replaySpongeLog codec (replaySpongeLog codec {} proveLog) verifyLog
     let words ← liftComp (fillWords codec sim) (unifSpec + (ambient + duplexSpongeOracle StmtIn U))
@@ -259,12 +259,12 @@ and queries the recovered cache, drawing fresh uniform replies only at missing k
 
 A failed trace translation returns `none`. This extractor makes no public sponge query. -/
 def d2sExtractor (codec : Codec protocol U) [Codec.MessageParser codec]
-    {WitIn : StmtIn → Type}
-    {WitOut : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) → Type}
+    {WitIn : Type}
+    {WitOut : Transcript (Protocol.narg (Proof U δ protocol)) → Type}
     (E : Extractor.StraightLine (ambient + keyedChallengeSpec StmtIn (saltedProtocol U δ protocol))
-      (Protocol.narg (Path (saltedProtocol U δ protocol))) WitIn (saltedFamily WitOut)) :
+      (Protocol.narg (Path (saltedProtocol U δ protocol))) StmtIn WitIn (saltedFamily WitOut)) :
     Extractor.StraightLine (ambient + duplexSpongeOracle StmtIn U)
-      (Protocol.narg (Proof U δ protocol)) WitIn WitOut :=
+      (Protocol.narg (Proof U δ protocol)) StmtIn WitIn WitOut :=
   fun stmt tr out proveLog verifyLog => OptionT.mk do
     let tagged := proveLog.map (false, ·) ++ verifyLog.map (true, ·)
     let unitSampler : QueryImpl (Unit →ₒ U) ProbComp := ⟨fun _ => $ᵗ U⟩

@@ -33,7 +33,7 @@ ambient decision. The direct verifier obtains those same messages from the word 
 
 namespace Interactive.DuplexSponge
 
-open OracleComp OracleSpec Oracle Interaction PFunctor FreeM Interaction.TwoParty.Lens D2SQuery
+open OracleComp OracleSpec Interaction PFunctor FreeM Interaction.TwoParty.Lens D2SQuery
 
 variable {ι StmtIn U : Type} {ambient : OracleSpec ι} [SpongeUnit U] [SpongeSize U]
   {δ : Nat} {schedule : StaticProtocol}
@@ -59,7 +59,7 @@ theorem prEvent_trackedVerifier_le_wordView
       k ∈ (schedule.pathNodes proof.2).map (fun q => (stmt, proof.1, q)) ↔ k ∈ keys)
     {β : Type} (program : OracleComp Forward β)
     (L : β × Tracked → ProbComp Prop)
-    (G : PlainView schedule.toProtocol proof.2 → (Word).QueryCache → ProbComp Prop)
+    (G : TranscriptAt plainRoles schedule.toProtocol proof.2 → (Word).QueryCache → ProbComp Prop)
     (hlocal :
       ∀ r ∈ support ((simulateQ (trackedTotalImpl C (rawCachedWordSource C sampler))
         (simulateQ forwardSpongeToFull program)).run start),
@@ -71,7 +71,8 @@ theorem prEvent_trackedVerifier_le_wordView
     prEvent ((simulateQ sampler.withCaching (wordViewProgram C stmt proof)).run start.cache >>=
       fun y => G y.1 y.2) := by
   let client := wordViewAndCacheProgram C stmt proof keys
-  let K (v : PlainView schedule.toProtocol proof.2 × (Word).QueryCache) (_ : world.State) :=
+  let K (v : TranscriptAt plainRoles schedule.toProtocol proof.2 × (Word).QueryCache)
+      (_ : world.State) :=
     G v.1 v.2
   refine (prEvent_bind_mono_of_support _ _ _ hlocal).trans (le_of_eq ?_)
   have h := simulateQ_trackedTotal_project C (rawCachedWordSource C sampler) world.impl
@@ -116,11 +117,11 @@ variable {StmtOut : Type}
   [DecidableEq (ChallengeNode plainRoles (saltedProtocol U δ schedule.toProtocol))]
   [∀ q, SampleableType (challengeSpec plainRoles (saltedProtocol U δ schedule.toProtocol) q)]
   {ProverOut WitOut :
-    Transcript plainRoles (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
-  {WitIn : StmtIn → Type} {outputRelation : PromiseRelation StmtOut}
+    Transcript (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
+  {WitIn DecodedWit : Type}
 
 local notation "Output" =>
-  ((stmt : StmtIn) × DuplexSpongeOutcome (δ := δ) StmtOut ProverOut × Option (WitIn stmt))
+  (StmtIn × DuplexSpongeOutcome (δ := δ) StmtOut ProverOut × Option WitIn)
 local notation "Adversary" =>
   AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
     (Protocol.narg (Proof U δ schedule.toProtocol)) ProverOut
@@ -132,11 +133,11 @@ local notation "SpongeLog" => QueryLog (ambient + duplexSpongeOracle StmtIn U)
 variable
   (D : StmtIn → Extractor.OutputDecoder (roles := plainRoles)
       (protocol := Protocol.narg (Proof U δ schedule.toProtocol)) (ProverOut := ProverOut)
-      (WitOut := WitOut) (fun path => PromiseRelation.const outputRelation
-        (Proof U δ schedule.toProtocol) (Protocol.narg.pathEquiv path)))
+      (WitOut := WitOut) StmtOut DecodedWit)
   (E : Extractor.StraightLine
     (ambient + keyedChallengeSpec StmtIn (saltedProtocol U δ schedule.toProtocol))
-    (Protocol.narg (Path (saltedProtocol U δ schedule.toProtocol))) WitIn (saltedFamily WitOut))
+    (Protocol.narg (Path (saltedProtocol U δ schedule.toProtocol))) StmtIn WitIn
+        (saltedFamily WitOut))
 
 /-- The logged prover execution keeps the exact source log and the original DSFS log. -/
 private def nativeLoggedProverRun
@@ -152,11 +153,11 @@ the final native cache. The output decoder and the extractor run in the same amb
 private theorem nativeExtraction_readback
     (haligned : sc.ChallengesAligned) (hpos : ∀ q, 0 < (C).challengeSize q)
     (world : StatefulOracle.{0, 0, 0, 0} unifSpec ambient)
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (adv : Adversary) (a : world.State)
     (p : (Answer × (Full).QueryLog) × LoggedTrackedState ambient StmtIn δ C world.State)
     (hp : p ∈ support (nativeLoggedProverRun sc world adv a))
-    (v : ((PlainView schedule.toProtocol p.1.1.2.1.2 × CanonicalDuplexSponge U) ×
+    (v : ((TranscriptAt plainRoles schedule.toProtocol p.1.1.2.1.2 × CanonicalDuplexSponge U) ×
       (Forward).QueryLog) × Tracked)
     (hv : v ∈ support ((simulateQ (trackedTotalImpl C (uniformWordSource C))
       (simulateQ forwardSpongeToFull
@@ -164,7 +165,7 @@ private theorem nativeExtraction_readback
       p.2.1.2))
     (d : (Option StmtOut × ambient.QueryLog) × world.State)
     (hd : d ∈ support ((simulateQ world.impl
-      (V.decide p.1.1.1 p.1.1.2.1.2 v.1.1.1).run.withQueryLog).run p.2.1.1))
+      (V.verify p.1.1.1 v.1.1.1.1).run.withQueryLog).run p.2.1.1))
     (hgood : traceExtractionGood sc v.2) :
     let x := p.1.1
     let vl : SpongeLog := QueryLog.inr (v.1.2.map forwardSpongeLogEntry) ++ QueryLog.inl d.1.2
@@ -278,7 +279,7 @@ the word game with the original prover log and the direct verifier decision. -/
 theorem prEvent_trackedExtraction_le_nativeWordGame
     (haligned : sc.ChallengesAligned) (hpos : ∀ q, 0 < (C).challengeSize q)
     (world : StatefulOracle.{0, 0, 0, 0} unifSpec ambient)
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (adv : Adversary) (event : Output → Prop) :
     prEvent (world.init >>= fun a =>
       (simulateQ (gameImpl world.impl (trackedTotalImpl C (uniformWordSource C)))
@@ -320,7 +321,7 @@ theorem prEvent_trackedExtraction_le_nativeWordGame
       (world.State × (Word).QueryCache)) : ProbComp Prop := do
     let x := p.1.1
     let v ← (simulateQ (wordSampler C).withCaching (wordViewProgram C x.1 x.2.1)).run p.2.2
-    let d ← (simulateQ world.impl (V.decide x.1 x.2.1.2 v.1).run.withQueryLog).run p.2.1
+    let d ← (simulateQ world.impl (V.verify x.1 v.1.1).run.withQueryLog).run p.2.1
     event <$> keyedExtractionTail D E world x (saltedLog (decodedWordLog C p.1.2))
       d.1 (d.2, keyedCacheOf v.2)
   have hh := (hmain.bind_left K0).prEvent_eq id
@@ -333,9 +334,9 @@ theorem prEvent_trackedExtraction_le_nativeWordGame
   let proverLog := saltedLog (decodedWordLog C p.2.2)
   let keys := p.2.2.filterMap (sourceWordKey C) ++
     (schedule.pathNodes x.2.1.2).map (fun q => (x.1, x.2.1.1, q))
-  let G (view : PlainView schedule.toProtocol x.2.1.2)
+  let G (view : TranscriptAt plainRoles schedule.toProtocol x.2.1.2)
       (cache : (Word).QueryCache) : ProbComp Prop := do
-    let d ← (simulateQ world.impl (V.decide x.1 x.2.1.2 view).run.withQueryLog).run p.2.1.1
+    let d ← (simulateQ world.impl (V.verify x.1 view.1).run.withQueryLog).run p.2.1.1
     event <$> keyedExtractionTail D E world x proverLog d.1 (d.2, keyedCacheOf cache)
   have hkeys : ∀ k, (p.2.1.2.cache k).isSome ∨
       k ∈ (schedule.pathNodes x.2.1.2).map (fun q => (x.1, x.2.1.1, q)) ↔ k ∈ keys := by
@@ -343,9 +344,9 @@ theorem prEvent_trackedExtraction_le_nativeWordGame
     rw [trackedTotalLogged_run_empty_cache_isSome_iff C world (wordSampler C) _ a p hp]
     exact List.mem_append.symm
   let program := (completeFromStart schedule.toProtocol C x.1 x.2.1.1 x.2.1.2).withQueryLog
-  let L (v : ((PlainView schedule.toProtocol x.2.1.2 × CanonicalDuplexSponge U) ×
+  let L (v : ((TranscriptAt plainRoles schedule.toProtocol x.2.1.2 × CanonicalDuplexSponge U) ×
       (Forward).QueryLog) × Tracked) : ProbComp Prop := do
-    let d ← (simulateQ world.impl (V.decide x.1 x.2.1.2 v.1.1.1).run.withQueryLog).run p.2.1.1
+    let d ← (simulateQ world.impl (V.verify x.1 v.1.1.1.1).run.withQueryLog).run p.2.1.1
     let vl : SpongeLog := QueryLog.inr (v.1.2.map forwardSpongeLogEntry) ++ QueryLog.inl d.1.2
     (fun outcome => event outcome ∧ traceExtractionGood sc v.2) <$>
       (simulateQ world.withImports.impl (nativeCacheExtractionTail sc D E (p.1, (d.1.1, vl))
@@ -356,7 +357,7 @@ theorem prEvent_trackedExtraction_le_nativeWordGame
   dsimp only [L]
   by_cases hgood : traceExtractionGood sc v.2
   · let ambientDecision := (simulateQ world.impl
-      (V.decide x.1 x.2.1.2 v.1.1.1).run.withQueryLog).run p.2.1.1
+      (V.verify x.1 v.1.1.1.1).run.withQueryLog).run p.2.1.1
     obtain ⟨d, hd⟩ := OracleComp.support_nonempty ambientDecision
     obtain ⟨hview, hcache, _⟩ :=
       nativeExtraction_readback sc D E haligned hpos world V adv a p hp v hv d hd hgood

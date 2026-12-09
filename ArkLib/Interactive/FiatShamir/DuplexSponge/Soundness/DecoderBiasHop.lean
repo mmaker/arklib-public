@@ -8,7 +8,7 @@ module
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.DirectVerifier
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.Defs
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.TranslatedProver
-public import ArkLib.Interactive.FiatShamir.DuplexSponge.DecoderBias
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.PositionBias
 public import VCVio.OracleComp.EvalDist.DiscreteTVDistBind
 public import VCVio.OracleComp.Constructions.UniformPreimage
 public import VCVio.OracleComp.QueryTracking.QueryBound.Weighted
@@ -953,7 +953,7 @@ theorem isChargeBound_complete_salted {codec : Codec schedule.toProtocol U}
 /-- The direct verifier reads each challenge position of the proof path at most once. -/
 private theorem isChargeBound_directDecide {StmtOut : Type} {codec : Codec schedule.toProtocol U}
     (bias : Codec.PositionBias schedule codec)
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (stmt : StmtIn) (proof : Proof U δ schedule.toProtocol) :
     IsChargeBound (directDecide V codec stmt proof) (hybridCharge (ambient := ambient) bias)
       bias.total := by
@@ -962,7 +962,7 @@ private theorem isChargeBound_directDecide {StmtOut : Type} {codec : Codec sched
     Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) fun key => saltedNodeCharge bias key.2)
   unfold directDecide saltedDirectDecide liftDirect
   dsimp only
-  rw [liftComp_fiatShamir_decide]
+  rw [liftComp_fiatShamir_verify]
   refine isChargeBound_simulateQ (c := keyedCharge) (fun t => ?_) ?_
   · rcases t with n | q | ⟨key, ⟨_ | ⟨salt, node⟩, h⟩⟩
     · exact isChargeBound_query _ le_rfl
@@ -1151,11 +1151,11 @@ theorem discreteTVDist_wordGameImpl_le {α : Type} {codec : Codec schedule.toPro
 /-- **Decoder-bias hop.** Replacing the word sampler by the challenge sampler in the
 direct-verifier word hybrid costs at most `Q * bias.max + bias.total`. -/
 theorem prEvent_wordDirect_word_le_challenge {StmtOut : Type}
-    {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
+    {ProverOut : Transcript (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
     {codec : Codec schedule.toProtocol U}
     [Codec.MessageParser codec] (bias : Codec.PositionBias schedule codec)
     (world : StatefulOracle unifSpec ambient)
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ schedule.toProtocol)) ProverOut) (Q : ℕ)
     (hQ : adv.nargProgram.IsQueryBoundP (publicQueryCounts (ι := ι) (StmtIn := StmtIn) (U := U)) Q)

@@ -33,7 +33,7 @@ challenge words are sampled lazily:
 
 namespace Interactive.DuplexSponge
 
-open OracleComp OracleSpec Oracle Interaction PFunctor FreeM Interaction.TwoParty.Lens
+open OracleComp OracleSpec Interaction PFunctor FreeM Interaction.TwoParty.Lens
 
 variable {ι StmtIn U : Type} {ambient : OracleSpec ι} [SpongeSize U] [SpongeUnit U]
   {δ : Nat} {protocol : Protocol} [DecidableEq (ChallengeNode plainRoles protocol)]
@@ -64,9 +64,9 @@ end Program
 program in the ideal world `idealWorldWith world` is bounded by the same event, or a capacity
 collision, in the challenge-word game run on the soundness core `dsfsSoundnessCore V codec adv`. -/
 theorem prEvent_soundnessProgram_le_playWordGame [VCVCompatible StmtIn] [VCVCompatible U]
-    {StmtOut : Type} (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    {StmtOut : Type} (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (codec : Codec protocol U) [Codec.MessageParser codec] (world : StatefulOracle unifSpec ambient)
-    {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) → Type}
+    {ProverOut : Transcript (Protocol.narg (Proof U δ protocol)) → Type}
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ protocol)) ProverOut)
     (event : Option (StmtIn × StmtOut) → Prop) :

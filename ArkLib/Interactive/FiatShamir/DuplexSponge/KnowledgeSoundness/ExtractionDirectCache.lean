@@ -152,7 +152,7 @@ theorem simulateQ_completeSponge_map_snd (impl : PartialSpongePermutation U) :
   | .message X tail, .message size encode inj next, ⟨msg, path⟩, sponge => by
       change (simulateQ impl (sponge.absorb (encode msg).toList >>= fun mid =>
         completeSponge tail.toProtocol (toCodec tail next) path mid >>= fun r =>
-          pure (PlainView.prepend (a := .message X) (rest := fun _ => tail.toProtocol) msg
+          pure (TranscriptAt.prepend (a := .message X) (rest := fun _ => tail.toProtocol) msg
             r.1, r.2))).map Prod.snd =
         (runSpongeOps impl sponge ((encode msg).toList.map .write ++
           pathOps tail next path)).map Prod.snd
@@ -168,9 +168,9 @@ theorem simulateQ_completeSponge_map_snd (impl : PartialSpongePermutation U) :
       change (simulateQ impl (sponge.squeeze size >>= fun r =>
         completeSponge tail.toProtocol (toCodec tail next) path r.2 >>= fun t =>
           pure (f := OracleComp _)
-            (α := PlainView (StaticProtocol.challenge C tail).toProtocol ⟨⟨⟩, path⟩ ×
+            (α := TranscriptAt plainRoles (StaticProtocol.challenge C tail).toProtocol ⟨⟨⟩, path⟩ ×
               CanonicalDuplexSponge U)
-            ((PlainView.prepend (a := .challenge C) (rest := fun _ => tail.toProtocol)
+            ((TranscriptAt.prepend (a := .challenge C) (rest := fun _ => tail.toProtocol)
               (decode r.1) t.1 :), t.2))).map Prod.snd =
         (runSpongeOps impl sponge (List.replicate size .read ++
           pathOps tail next path)).map Prod.snd
@@ -190,7 +190,7 @@ theorem isSome_of_completeWith_eq_some :
     ∀ (schedule : StaticProtocol) (path : Path schedule.toProtocol)
       (draw : (q : ChallengeNode plainRoles schedule.toProtocol) →
         Option (challengeSpec plainRoles schedule.toProtocol q))
-      {view : PlainView schedule.toProtocol path},
+      {view : TranscriptAt plainRoles schedule.toProtocol path},
       completeWith schedule.toProtocol path draw = some view →
         ∀ q ∈ schedule.pathNodes path, (draw q).isSome
   | .done, _, _, _, _, q, hq => by simp [StaticProtocol.pathNodes] at hq
@@ -217,10 +217,10 @@ theorem completeWith_congr_pathNodes {m : Type → Type} [Monad m] :
         completeWith schedule.toProtocol path draw = completeWith schedule.toProtocol path draw'
   | .done, _, _, _, _ => rfl
   | .message X tail, ⟨move, path⟩, draw, draw', h => by
-      change PlainView.prepend (a := .message X) (rest := fun _ => tail.toProtocol) move <$>
+      change TranscriptAt.prepend (a := .message X) (rest := fun _ => tail.toProtocol) move <$>
           completeWith tail.toProtocol path
             (childDraw plainRoles (.message X) (fun _ => tail.toProtocol) draw move) =
-        PlainView.prepend (a := .message X) (rest := fun _ => tail.toProtocol) move <$>
+        TranscriptAt.prepend (a := .message X) (rest := fun _ => tail.toProtocol) move <$>
           completeWith tail.toProtocol path
             (childDraw plainRoles (.message X) (fun _ => tail.toProtocol) draw' move)
       rw [completeWith_congr_pathNodes tail path

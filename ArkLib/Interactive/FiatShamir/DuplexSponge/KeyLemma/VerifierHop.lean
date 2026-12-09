@@ -155,7 +155,7 @@ private theorem trackedTotalLoggedImpl_support (world : StatefulOracle unifSpec 
 
 end SamplerSupport
 
-open OracleComp OracleSpec Oracle Interaction PFunctor FreeM Interaction.TwoParty.Lens D2SQuery
+open OracleComp OracleSpec Interaction PFunctor FreeM Interaction.TwoParty.Lens D2SQuery
 
 variable {ι StmtIn U : Type} {ambient : OracleSpec ι} [SpongeUnit U] [SpongeSize U]
   {δ : Nat} {schedule : StaticProtocol}
@@ -176,7 +176,7 @@ section Replay
 
 variable {StmtOut : Type}
   {ProverOut :
-    Transcript plainRoles (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
+    Transcript (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
 
 local notation "Adversary" =>
   AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
@@ -202,11 +202,11 @@ private theorem nativeHybrid_readback
     (world : StatefulOracle.{0, 0, 0, 0} unifSpec ambient)
     (sampler : QueryImpl Word ProbComp)
     (hsampler : ∀ q, support (sampler q) ⊆ support (wordSampler C q))
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (adv : Adversary) (a : world.State)
     (p : (Answer × (Full).QueryLog) × LoggedTrackedState ambient StmtIn δ C world.State)
     (hp : p ∈ support (sampledLoggedProverRun sc world sampler adv a))
-    (v : ((PlainView schedule.toProtocol p.1.1.2.1.2 × CanonicalDuplexSponge U) ×
+    (v : ((TranscriptAt plainRoles schedule.toProtocol p.1.1.2.1.2 × CanonicalDuplexSponge U) ×
       (Forward).QueryLog) × Tracked)
     (hv : v ∈ support ((simulateQ (trackedTotalImpl C (rawCachedWordSource C sampler))
       (simulateQ forwardSpongeToFull
@@ -214,7 +214,7 @@ private theorem nativeHybrid_readback
       p.2.1.2))
     (d : (Option StmtOut × ambient.QueryLog) × world.State)
     (hd : d ∈ support ((simulateQ world.impl
-      (V.decide p.1.1.1 p.1.1.2.1.2 v.1.1.1).run.withQueryLog).run p.2.1.1))
+      (V.verify p.1.1.1 v.1.1.1.1).run.withQueryLog).run p.2.1.1))
     (hgood : traceExtractionGood sc v.2) :
     let x := p.1.1
     let vl : SpongeLog := QueryLog.inr (v.1.2.map forwardSpongeLogEntry) ++ QueryLog.inl d.1.2
@@ -226,7 +226,7 @@ private theorem nativeHybrid_readback
     (traceFromCache C (occurrenceTable (taggedPrefixLogs p.1.2 vl)) v.2.cache
         (vl.map (false, ·))).map (saltedLog ∘ List.map Prod.snd) =
       some (FiatShamir.verifierLog x.1
-        (PlainView.prepend (a := .message (Vector U δ))
+        (TranscriptAt.prepend (a := .message (Vector U δ))
           (rest := fun _ => schedule.toProtocol) x.2.1.1 v.1.1.1) d.1.2) := by
   let : DecidableEq (ChallengeNode plainRoles (saltedProtocol U δ schedule.toProtocol)) :=
     Classical.decEq _
@@ -337,7 +337,7 @@ end Replay
 section LoggedVerifier
 
 variable {StmtOut : Type}
-  {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
+  {ProverOut : Transcript (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
 local notation "Adversary" => AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
     (Protocol.narg (Proof U δ schedule.toProtocol)) ProverOut
 local notation "Answer" =>
@@ -349,29 +349,28 @@ local notation "LiftedLog" => QueryLog Full
 local notation "TrackedState" τ => LoggedTrackedState ambient StmtIn δ C τ
 
 private def verifierProgram
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (x : Answer) : OracleComp Full (Option StmtOut) :=
-  let tr : Transcript plainRoles (Protocol.narg (Proof U δ schedule.toProtocol)) :=
+  let tr : Transcript (Protocol.narg (Proof U δ schedule.toProtocol)) :=
     ⟨x.2.1, ()⟩
-  liftComp (((Verifier.duplexSpongeFiatShamir V C δ).decide x.1 tr.path
-    (toPlainView _ tr)).run) Full
+  liftComp (((Verifier.duplexSpongeFiatShamir V C δ).verify x.1 tr).run) Full
 
 private theorem run_verifierProgram_withQueryLog_eq_split
     (world : StatefulOracle unifSpec ambient) (sampler : QueryImpl Word ProbComp)
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (x : Answer) (start : world.State × Tracked) :
     let spongeImpl := trackedTotalImpl C (rawCachedWordSource C sampler)
     (simulateQ (gameImpl world.impl spongeImpl) (verifierProgram sc V x).withQueryLog).run start =
       (do
         let v ← (simulateQ spongeImpl (simulateQ forwardSpongeToFull
           (completeFromStart schedule.toProtocol C x.1 x.2.1.1 x.2.1.2).withQueryLog)).run start.2
-        let d ← (simulateQ world.impl (V.decide x.1 x.2.1.2 v.1.1.1).run.withQueryLog).run start.1
+        let d ← (simulateQ world.impl (V.verify x.1 v.1.1.1.1).run.withQueryLog).run start.1
         let log : SpongeLog := QueryLog.inr (v.1.2.map forwardSpongeLogEntry) ++ QueryLog.inl d.1.2
         pure ((d.1.1, QueryLog.inr log), (d.2, v.2))) := by
   intro impl
   unfold verifierProgram
   simp only [withQueryLog_liftComp_right, simulateQ_map, StateT.run_map]
-  rw [duplexSpongeFiatShamir_decide_run_eq_completeFromStart V C x.1 x.2.1,
+  rw [duplexSpongeFiatShamir_verify_run_eq_completeFromStart V C x.1 x.2.1,
     withQueryLog_bind, withQueryLog_liftComp_right, withQueryLog_forwardSpongeToFull]
   simp only [withQueryLog_liftComp_left, liftComp_bind, liftComp_map, bind_map_left,
     Functor.map_map, Prod.map, id_eq, simulateQ_bind, StateT.run_bind]
@@ -391,7 +390,7 @@ private theorem run_verifierProgram_withQueryLog_eq_split
 
 private def nativeVerifierRun
     (world : StatefulOracle unifSpec ambient) (sampler : QueryImpl Word ProbComp)
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (x : Answer) (start : TrackedState(world.State)) :
     ProbComp ((Option StmtOut × LiftedLog) × TrackedState(world.State)) :=
   (simulateQ (trackedTotalLoggedImpl C world sampler)
@@ -399,7 +398,7 @@ private def nativeVerifierRun
 
 private def nativeJointRun
     (world : StatefulOracle unifSpec ambient) (sampler : QueryImpl Word ProbComp)
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (adv : Adversary) : ProbComp (((Answer × LiftedLog) × TrackedState(world.State)) ×
       ((Option StmtOut × LiftedLog) × TrackedState(world.State))) := do
   let a ← world.init
@@ -425,7 +424,7 @@ private theorem nativeVerifier_noAbort_readback
       (world : StatefulOracle unifSpec ambient)
     (sampler : QueryImpl Word ProbComp)
     (hsampler : ∀ q, support (sampler q) ⊆ support (wordSampler C q))
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (adv : Adversary) (a : world.State)
     (p : ProverRun(world.State))
     (hp : p ∈ support (sampledLoggedProverRun sc world sampler adv a))
@@ -476,7 +475,7 @@ private theorem nativeVerifier_noAbort_readback
   let trace := traceFromCache C all r.2.1.2.cache (r.1.2.publicQueries.map (false, ·))
   have hcanon' : trace.map (saltedLog ∘ List.map Prod.snd) =
       some (FiatShamir.verifierLog x.1
-        (PlainView.prepend (a := .message (Vector U δ))
+        (TranscriptAt.prepend (a := .message (Vector U δ))
           (rest := fun _ => schedule.toProtocol) x.2.1.1 v.1.1.1) d.1.2) := by
     dsimp only [trace, all]
     rw [hvlog, ← hvstate]
@@ -515,12 +514,12 @@ private def verifierLogReadback {σ : Type} (p : ProverRun σ) (v : (Option Stmt
 private def canonicalWordVerifier
     (world : StatefulOracle unifSpec ambient)
     (sampler : QueryImpl Word ProbComp)
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (x : Answer) (plog : CanonicalLog) (a : world.State) (cache : (Word).QueryCache) :
     ProbComp (Option Output) := do
   let v ← (simulateQ sampler.withCaching (wordViewProgram C x.1 x.2.1)).run cache
-  let d ← (simulateQ world.impl (V.decide x.1 x.2.1.2 v.1).run.withQueryLog).run a
-  let view := PlainView.prepend (a := .message (Vector U δ))
+  let d ← (simulateQ world.impl (V.verify x.1 v.1.1).run.withQueryLog).run a
+  let view := TranscriptAt.prepend (a := .message (Vector U δ))
     (rest := fun _ => schedule.toProtocol) x.2.1.1 v.1
   pure (some ⟨x.1, x.2.1, x.2.2, d.1.1, plog, FiatShamir.verifierLog x.1 view d.1.2⟩)
 
@@ -529,7 +528,7 @@ private theorem prEvent_nativeVerifier_good_le_canonical
       (world : StatefulOracle unifSpec ambient)
     (sampler : QueryImpl Word ProbComp)
     (hsampler : ∀ q, support (sampler q) ⊆ support (wordSampler C q))
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (adv : Adversary) (a : world.State)
     (p : ProverRun(world.State))
     (hp : p ∈ support (sampledLoggedProverRun sc world sampler adv a))
@@ -571,15 +570,16 @@ private theorem prEvent_nativeVerifier_good_le_canonical
     rw [trackedTotalLogged_run_empty_cache_isSome_iff C world sampler _ a p hp]
     exact List.mem_append.symm
   let program := (completeFromStart schedule.toProtocol C x.1 x.2.1.1 x.2.1.2).withQueryLog
-  let phase (view : PlainView schedule.toProtocol x.2.1.2) :=
-    (simulateQ world.impl (V.decide x.1 x.2.1.2 view).run.withQueryLog).run p.2.1.1
-  let make (v : PlainView schedule.toProtocol x.2.1.2) (d : Option StmtOut × ambient.QueryLog) :=
-    let view := PlainView.prepend (a := .message (Vector U δ))
+  let phase (view : TranscriptAt plainRoles schedule.toProtocol x.2.1.2) :=
+    (simulateQ world.impl (V.verify x.1 view.1).run.withQueryLog).run p.2.1.1
+  let make (v : TranscriptAt plainRoles schedule.toProtocol x.2.1.2)
+      (d : Option StmtOut × ambient.QueryLog) :=
+    let view := TranscriptAt.prepend (a := .message (Vector U δ))
       (rest := fun _ => schedule.toProtocol) x.2.1.1 v
     some (⟨x.1, x.2.1, x.2.2, d.1, plog, FiatShamir.verifierLog x.1 view d.2⟩ : Output)
-  let G (view : PlainView schedule.toProtocol x.2.1.2) (_ : (Word).QueryCache) :=
+  let G (view : TranscriptAt plainRoles schedule.toProtocol x.2.1.2) (_ : (Word).QueryCache) :=
     (fun d => event (make view d.1)) <$> phase view
-  let L (v : ((PlainView schedule.toProtocol x.2.1.2 × CanonicalDuplexSponge U) ×
+  let L (v : ((TranscriptAt plainRoles schedule.toProtocol x.2.1.2 × CanonicalDuplexSponge U) ×
       (Forward).QueryLog) × Tracked) :=
     (fun d =>
       let log := QueryLog.inr (v.1.2.map forwardSpongeLogEntry) ++ QueryLog.inl d.1.2
@@ -634,7 +634,7 @@ private theorem prEvent_nativeVerifier_good_le_canonical
 
 private theorem prEvent_nativeJoint_bad_eq (world : StatefulOracle unifSpec ambient)
     (sampler : QueryImpl Word ProbComp)
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (adv : Adversary) :
     prEvent (verifierBad sc <$> nativeJointRun sc world sampler V adv) =
     prEvent (world.init >>= fun a =>
@@ -710,7 +710,7 @@ private theorem sampledLoggedProverRun_evalDistEq_partial
 
 private def finishWordHybrid (world : StatefulOracle unifSpec ambient)
     (sampler : QueryImpl Word ProbComp)
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut)) :
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut) :
     (PartialReply(world.State)) → ProbComp (Option Output)
   | none => pure none
   | some (x, w, s, plog) =>
@@ -721,7 +721,7 @@ private def finishWordHybrid (world : StatefulOracle unifSpec ambient)
 
 private theorem wordHybrid_eq_partialProver
     (world : StatefulOracle unifSpec ambient) (sampler : QueryImpl Word ProbComp)
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (adv : Adversary) :
     KeyLemma.wordHybrid world V C sampler adv = (do
       let a ← world.init
@@ -737,7 +737,7 @@ private theorem wordHybrid_eq_partialProver
 
 private def finishCanonical (world : StatefulOracle unifSpec ambient)
     (sampler : QueryImpl Word ProbComp)
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut)) :
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut) :
     (PartialReply(world.State)) → ProbComp (Option Output)
   | none => pure none
   | some (x, _, s, plog) => canonicalWordVerifier sc world sampler V x
@@ -745,7 +745,7 @@ private def finishCanonical (world : StatefulOracle unifSpec ambient)
 
 private def canonicalWordGame (world : StatefulOracle unifSpec ambient)
     (sampler : QueryImpl Word ProbComp)
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (adv : Adversary) : ProbComp (Option Output) := do
   let a ← world.init
   let p ← partialProver sc world sampler adv a
@@ -753,7 +753,7 @@ private def canonicalWordGame (world : StatefulOracle unifSpec ambient)
 
 private theorem canonicalWordGame_eq_directWordGameThen
     (world : StatefulOracle unifSpec ambient) (sampler : QueryImpl Word ProbComp)
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (adv : Adversary) : canonicalWordGame sc world sampler V adv =
       nativeWordGameThen C world sampler (KeyLemma.directWordProgram C V adv)
         (fun x _ _ => pure x) := by
@@ -772,7 +772,7 @@ private theorem canonicalWordGame_eq_directWordGameThen
 
 private theorem prEvent_nativeVerifier_good_le_partial
     (world : StatefulOracle unifSpec ambient) (sampler : QueryImpl Word ProbComp)
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (p : ProverRun(world.State)) (hpa : p.2.1.2.aborted = false)
     (event : Option Output → Prop) :
     prEvent ((fun r => event (nativeJointObserve sc (p, r)) ∧ ¬verifierBad sc (p, r)) <$>
@@ -810,7 +810,7 @@ private theorem prEvent_nativeVerifier_good_le_partial
 
 private theorem prEvent_nativeJoint_good_le_finish
     (world : StatefulOracle unifSpec ambient) (sampler : QueryImpl Word ProbComp)
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (adv : Adversary) (event : Option Output → Prop)
     (finish : (PartialReply(world.State)) → ProbComp (Option Output))
     (hfinish : ∀ a p, p ∈ support (sampledLoggedProverRun sc world sampler adv a) →
@@ -853,7 +853,7 @@ private theorem ofReal_discreteTVDist_wordHybrid_directWordGameThen_le_bad
     (haligned : sc.ChallengesAligned) (hpos : ∀ q, 0 < (C).challengeSize q)
       (world : StatefulOracle unifSpec ambient) (sampler : QueryImpl Word ProbComp)
     (hsampler : ∀ q, support (sampler q) ⊆ support (wordSampler C q))
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (adv : Adversary) :
     ENNReal.ofReal (discreteTVDist (KeyLemma.wordHybrid world V C sampler adv)
       (nativeWordGameThen C world sampler (KeyLemma.directWordProgram C V adv)
@@ -886,7 +886,7 @@ theorem ofReal_discreteTVDist_wordHybrid_directWordGameThen_le [Fintype U]
     (haligned : sc.ChallengesAligned) (hpos : ∀ q, 0 < (C).challengeSize q)
       (world : StatefulOracle unifSpec ambient) (sampler : QueryImpl Word ProbComp)
     (hsampler : ∀ q, support (sampler q) ⊆ support (wordSampler C q))
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (adv : Adversary) {Q : ℕ}
     (hQ : adv.nargProgram.IsQueryBoundP publicQueryCounts Q) :
     ENNReal.ofReal (discreteTVDist (wordHybrid world V C sampler adv)
@@ -920,7 +920,7 @@ theorem ofReal_discreteTVDist_hyb3_hyb4_le [Fintype U]
     (haligned : sc.ChallengesAligned) (hpos : ∀ q, 0 < (C).challengeSize q)
       [∀ q, SampleableType (challengeSpec plainRoles (saltedProtocol U δ schedule.toProtocol) q)]
     (world : StatefulOracle unifSpec ambient)
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (adv : Adversary) {Q : ℕ}
     (hQ : adv.nargProgram.IsQueryBoundP publicQueryCounts Q) :
     ENNReal.ofReal (discreteTVDist (hyb3 world V C adv) (hyb4 C world V adv)) ≤

@@ -32,7 +32,7 @@ open scoped ENNReal
 
 variable {ι StmtIn StmtOut U : Type} {ambient : OracleSpec ι} {δ : Nat}
   {schedule : StaticProtocol}
-  {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
+  {ProverOut : Transcript (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
   [SpongeUnit U] [SpongeSize U] [VCVCompatible StmtIn] [VCVCompatible U]
   [SampleableType U] [∀ n, SampleableType (Vector U n)]
   [DecidableEq (ChallengeNode plainRoles schedule.toProtocol)]
@@ -50,7 +50,7 @@ local notation "Adversary" =>
   AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
     (Protocol.narg (Proof U δ schedule.toProtocol)) ProverOut
 local notation "SourceVerifier" =>
-  Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut)
+  Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut
 local notation:max "capLoss" q:arg =>
   (((q + sc.verifierQueryCount δ : ℕ) : ENNReal) ^ 2 /
     (Fintype.card U : ENNReal) ^ SpongeSize.C U)

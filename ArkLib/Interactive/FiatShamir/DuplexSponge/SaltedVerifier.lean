@@ -25,12 +25,11 @@ def saltedProtocol (U : Type) (δ : Nat) (protocol : Protocol) : Protocol :=
   Protocol.message (Vector U δ) fun _ => protocol
 
 variable {ι StmtIn U : Type} {ambient : OracleSpec ι} {protocol : Protocol}
-  {StmtOut : Path protocol → Type}
+  {StmtOut : Type}
 
 /-- Run the source verifier on the suffix following the public salt. -/
 def prependSaltVerifier (V : Interactive.Verifier ambient protocol StmtIn StmtOut) (δ : Nat) :
-    Interactive.Verifier ambient (saltedProtocol U δ protocol) StmtIn (fun p => StmtOut p.2) where
-  decide stmt path view :=
-    V.decide stmt path.2 ⟨view.1.2, congrArg (fun p => p.2) view.2⟩
+    Interactive.Verifier ambient (saltedProtocol U δ protocol) StmtIn StmtOut where
+  verify stmt tr := V.verify stmt tr.2
 
 end Interactive.DuplexSponge

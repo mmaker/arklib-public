@@ -8,7 +8,7 @@ import ArkLib.Interactive.FiatShamir.DuplexSponge.KeyLemma.WordGames
 import ArkLib.Interactive.FiatShamir.DuplexSponge.KnowledgeSoundness.Extractor
 import ArkLib.Security.DuplexSponge.Lookahead
 import ArkLib.Security.DuplexSponge.RateOnlyCache
-import ArkLib.Interactive.FiatShamir.DuplexSponge.StaticProtocol
+import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.StaticProtocol
 
 /-! Concrete trace recovery with a partial salt block, malformed inputs, duplicate entries,
 inverse-query decoys and a verifier message spanning several rate blocks. -/
@@ -301,7 +301,7 @@ private abbrev Extracted := Nat × Nat × Reply × Bool × Nat
 
 private def sourceExtractor :
     Extractor.StraightLine (Ambient + keyedChallengeSpec UInt8 Salted)
-      (Protocol.narg (Path Salted)) (fun _ : UInt8 => Extracted) (fun _ => Unit) :=
+      (Protocol.narg (Path Salted)) UInt8 Extracted (fun _ => Unit) :=
   fun _ _ _ proveLog verifyLog => do
     let cached : Reply ← query (spec := unifSpec + (Ambient + keyedChallengeSpec UInt8 Salted))
       (.inr (.inr (9, saltedNode #v[7] (key 0).node)))
@@ -324,7 +324,7 @@ private def extractorWorld :
   | .inr (.inr (.inr (.inr _))) => fun count => (#v[0, 0, 0], (count.1, count.2 + 1))
 
 run_cmd do
-  let tr : Transcript plainRoles (Protocol.narg (DuplexSponge.Proof UInt8 1 schedule.toProtocol)) :=
+  let tr : Transcript (Protocol.narg (DuplexSponge.Proof UInt8 1 schedule.toProtocol)) :=
     ⟨(#v[7], ⟨#v[11, 12], (), ()⟩), ()⟩
   let proveLog := taggedTrace.filterMap fun (tag, entry) => if tag then none else some entry
   let verifyLog := taggedTrace.filterMap fun (tag, entry) => if tag then some entry else none
@@ -358,8 +358,8 @@ private def hybridAdversary (abortProver : Bool) :
     pure ⟨(#v[7], ⟨#v[11, 12], (), ()⟩), pure 37⟩
 
 private def rejectingVerifier :
-    Verifier Ambient schedule.toProtocol UInt8 (fun _ => Unit) where
-  decide _ _ _ := OptionT.mk do
+    Verifier Ambient schedule.toProtocol UInt8 Unit where
+  verify _ _ := OptionT.mk do
     let _ ← query (spec := Ambient) ()
     let _ ← query (spec := Ambient) ()
     pure none

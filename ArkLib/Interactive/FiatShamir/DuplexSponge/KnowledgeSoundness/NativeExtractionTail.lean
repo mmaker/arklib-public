@@ -24,7 +24,7 @@ tails have the same output law.
 
 namespace Interactive.DuplexSponge
 
-open OracleComp OracleSpec Oracle Interaction PFunctor FreeM Interaction.TwoParty.Lens
+open OracleComp OracleSpec Interaction PFunctor FreeM Interaction.TwoParty.Lens
 open D2SQuery TraceTransform
 
 variable {ι StmtIn StmtOut U : Type} {ambient : OracleSpec ι}
@@ -89,13 +89,14 @@ end UniformTag
 private theorem keyedView_of_wordView
     (codec : Codec protocol U) (cache : (Word codec).QueryCache)
     (stmt : StmtIn) (proof : Proof U δ protocol)
-    (view : PlainView protocol proof.2)
+    (view : TranscriptAt plainRoles protocol proof.2)
     (hview : completeWith protocol proof.2 (fun q => (cache (stmt, proof.1, q)).map Prod.fst) =
       some view) :
     keyedView (keyedCacheOf cache) stmt (saltedPath proof) =
-      some (PlainView.prepend (a := .message (Vector U δ)) (rest := fun _ => protocol)
+      some (TranscriptAt.prepend (a := .message (Vector U δ)) (rest := fun _ => protocol)
         proof.1 view) := by
-  change ((PlainView.prepend (a := .message (Vector U δ)) (rest := fun _ => protocol) proof.1) <$>
+  change ((TranscriptAt.prepend (a := .message (Vector U δ)) (rest := fun _ => protocol)
+      proof.1) <$>
     completeWith protocol proof.2 (fun q => (cache (stmt, proof.1, q)).map Prod.fst)) = _
   rw [hview]
   rfl
@@ -105,29 +106,28 @@ section Extraction
 variable [SpongeSize U] [DecidableEq StmtIn]
   [DecidableEq (ChallengeNode plainRoles (saltedProtocol U δ protocol))]
   [∀ q, SampleableType (challengeSpec plainRoles (saltedProtocol U δ protocol) q)]
-  {ProverOut WitOut : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) → Type}
-  {WitIn : StmtIn → Type} {outputRelation : PromiseRelation StmtOut}
+  {ProverOut WitOut : Transcript (Protocol.narg (Proof U δ protocol)) → Type}
+  {WitIn DecodedWit : Type}
 
 /-- Once the translated trace supplies the prover log, verifier log and replies of the word
 game, both extraction tails run the same extractor from the same ambient state. -/
 theorem run_nativeCacheExtractionTail_evalDistEq_keyed
     (D : StmtIn → Extractor.OutputDecoder (roles := plainRoles)
       (protocol := Protocol.narg (Proof U δ protocol)) (ProverOut := ProverOut)
-      (WitOut := WitOut) (fun path => PromiseRelation.const outputRelation
-        (Proof U δ protocol) (Protocol.narg.pathEquiv path)))
+      (WitOut := WitOut) StmtOut DecodedWit)
     (E : Extractor.StraightLine (ambient + keyedChallengeSpec StmtIn (saltedProtocol U δ protocol))
-      (Protocol.narg (Path (saltedProtocol U δ protocol))) WitIn (saltedFamily WitOut))
+      (Protocol.narg (Path (saltedProtocol U δ protocol))) StmtIn WitIn (saltedFamily WitOut))
     (codec : Codec protocol U) (world : StatefulOracle unifSpec ambient)
     (x : StmtIn × (proof : Proof U δ protocol) × ProverOut ⟨proof, ()⟩)
     (slog : (Full).QueryLog) (vlog : (ambient + duplexSpongeOracle StmtIn U).QueryLog)
     (decision : Option StmtOut × ambient.QueryLog) (a : world.State)
     (cache : (Word codec).QueryCache)
-    (pLog vLog : (Source).QueryLog) (view : PlainView protocol x.2.1.2)
+    (pLog vLog : (Source).QueryLog) (view : TranscriptAt plainRoles protocol x.2.1.2)
     (hcache : translatedKeyedCache (saltedLog pLog ++ saltedLog vLog) = keyedCacheOf cache)
     (hview : completeWith protocol x.2.1.2
       (fun q => (cache (x.1, x.2.1.1, q)).map Prod.fst) = some view)
     (hlog : saltedLog vLog = FiatShamir.verifierLog x.1
-      (PlainView.prepend (a := .message (Vector U δ)) (rest := fun _ => protocol)
+      (TranscriptAt.prepend (a := .message (Vector U δ)) (rest := fun _ => protocol)
         x.2.1.1 view) decision.2) :
     (simulateQ world.withImports.impl
       (extractionTailWithTranslation D E ((x, slog), (decision.1, vlog))
@@ -156,11 +156,11 @@ theorem run_nativeCacheExtractionTail_evalDistEq_keyed
       rw [hlog]
       let program := (E x.1 (saltedTranscript ⟨x.2.1, ()⟩) out (saltedLog pLog)
         (FiatShamir.verifierLog x.1
-          (PlainView.prepend (a := .message (Vector U δ)) (rest := fun _ => protocol)
+          (TranscriptAt.prepend (a := .message (Vector U δ)) (rest := fun _ => protocol)
             x.2.1.1 view) dlog)).run
       have h := (run'_extractorKeyedImpl_evalDistEq world program (keyedCacheOf cache) a).bind_left
         (fun w => pure (⟨x.1, ⟨⟨x.2.1, ()⟩, x.2.2, some t⟩, w⟩ :
-          (stmt : StmtIn) × DuplexSpongeOutcome (δ := δ) StmtOut ProverOut × Option (WitIn stmt)))
+          StmtIn × DuplexSpongeOutcome (δ := δ) StmtOut ProverOut × Option WitIn))
       rw [bind_map_left] at h
       simpa only [StateT.run'_eq, bind_map_left] using! h
 
