@@ -6,7 +6,7 @@ Authors: Chung Thai Nguyen, Yuxi Zheng, Michele Orrù
 module
 
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.DirectVerifier
-public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.HonestParse
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.BacktrackReplay
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.CollisionHazard
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.WordIntertwining
 
@@ -425,6 +425,7 @@ private theorem challengeWordSource_block_support [DecidableEq (ChallengeNode pl
 
 /-- The support of a simulator hash step. -/
 theorem simulatorWith_hash_support {τ : Type} (codec : Codec protocol U)
+    [Codec.MessageParser codec]
     (source : QueryImpl (squeezeBlockSpec StmtIn U δ protocol + unifSpec) (StateT τ ProbComp))
     (hcoins : ∀ n, source (.inr n) = StateT.lift (query (spec := unifSpec) n))
     (stmt : StmtIn) (w : SimulatorState StmtIn U δ protocol × τ)
@@ -447,6 +448,7 @@ theorem simulatorWith_hash_support {τ : Type} (codec : Codec protocol U)
 
 /-- The support of a simulator inverse step. -/
 theorem simulatorWith_inverse_support {τ : Type} (codec : Codec protocol U)
+    [Codec.MessageParser codec]
     (source : QueryImpl (squeezeBlockSpec StmtIn U δ protocol + unifSpec) (StateT τ ProbComp))
     (hcoins : ∀ n, source (.inr n) = StateT.lift (query (spec := unifSpec) n))
     (output : CanonicalSpongeState U) (w : SimulatorState StmtIn U δ protocol × τ)
@@ -469,6 +471,7 @@ theorem simulatorWith_inverse_support {τ : Type} (codec : Codec protocol U)
 
 /-- The support of a simulator forward step. -/
 theorem simulatorWith_forward_support {τ : Type} (codec : Codec protocol U)
+    [Codec.MessageParser codec]
     (source : QueryImpl (squeezeBlockSpec StmtIn U δ protocol + unifSpec) (StateT τ ProbComp))
     (hcoins : ∀ n, source (.inr n) = StateT.lift (query (spec := unifSpec) n))
     (input : CanonicalSpongeState U) (w : SimulatorState StmtIn U δ protocol × τ)
@@ -516,6 +519,7 @@ private theorem getElem_joinSpongeState (rate : Vector U (SpongeSize.R U))
 
 /-- A fresh squeeze key is the parsed key of its input. -/
 theorem parseSqueezeKey_of_freshSqueezeKey {codec : Codec protocol U}
+    [Codec.MessageParser codec]
     {state : SimulatorState StmtIn U δ protocol} {input : CanonicalSpongeState U}
     {key : SqueezeKey StmtIn U δ protocol} (h : freshSqueezeKey codec state input = some key) :
     parseSqueezeKey codec state.table input = some key := by
@@ -524,6 +528,7 @@ theorem parseSqueezeKey_of_freshSqueezeKey {codec : Codec protocol U}
 
 /-- A parsed key that is not fresh has already been programmed. -/
 private theorem exists_programmed_of_freshSqueezeKey_eq_none {codec : Codec protocol U}
+    [Codec.MessageParser codec]
     {state : SimulatorState StmtIn U δ protocol} {input : CanonicalSpongeState U}
     {key : SqueezeKey StmtIn U δ protocol} (h : freshSqueezeKey codec state input = none)
     (hparse : parseSqueezeKey codec state.table input = some key) :
@@ -591,7 +596,8 @@ variable [∀ n, SampleableType (Vector U n)]
 
 /-- **The sponge step.** A simulator step programmed from the cached word oracle keeps the
 invariant, for an aligned static codec and a sampler whose words decode to its challenges. -/
-theorem wordInvariant_simulatorStep (haligned : sc.ChallengesAligned)
+theorem wordInvariant_simulatorStep [Codec.MessageParser (StaticCodec.toCodec schedule sc)]
+    (haligned : sc.ChallengesAligned)
     (hsampler : ∀ key, ∀ v ∈ support (sampler key),
       (StaticCodec.toCodec schedule sc).decode key.2.2 v.2 = v.1)
     (q : (duplexSpongeOracle StmtIn U).Domain)
@@ -678,6 +684,7 @@ def spongeTableImpl (table : SpongeTable StmtIn U) :
 final table is fresh and collision free, it replays against the final table with the same
 output. -/
 theorem simulatorRun_replay [∀ n, SampleableType (Vector U n)] {τ : Type} (codec : Codec protocol U)
+    [Codec.MessageParser codec]
     (source : QueryImpl (squeezeBlockSpec StmtIn U δ protocol + unifSpec) (StateT τ ProbComp))
     (hcoins : ∀ n, source (.inr n) = StateT.lift (query (spec := unifSpec) n)) {α : Type}
     (oa : OracleComp (duplexSpongeForwardOracle StmtIn U) α) :
@@ -1013,6 +1020,7 @@ and the word view agree whenever the final table is collision free, for an align
 and a sampler whose words decode to its challenges. -/
 theorem spongeView_eq_wordView {ι : Type} {ambient : OracleSpec ι} {δ : Nat}
     [∀ n, SampleableType (Vector U n)] (schedule : StaticProtocol) (sc : StaticCodec U schedule)
+    [Codec.MessageParser (StaticCodec.toCodec schedule sc)]
     [DecidableEq (ChallengeNode plainRoles schedule.toProtocol)]
     (haligned : sc.ChallengesAligned) (world : StatefulOracle unifSpec ambient)
     (sampler : QueryImpl (challengeWordSpec StmtIn U δ (StaticCodec.toCodec schedule sc)) ProbComp)
@@ -1100,7 +1108,9 @@ replaced by the direct verifier at the cost of a sponge-table collision, for any
 decode to its challenges. -/
 theorem prEvent_wordGame_le_direct_of_aligned {ι : Type} {ambient : OracleSpec ι} {δ : Nat}
     [∀ n, SampleableType (Vector U n)] {StmtOut : Type} (schedule : StaticProtocol)
-    (sc : StaticCodec U schedule) [DecidableEq (ChallengeNode plainRoles schedule.toProtocol)]
+    (sc : StaticCodec U schedule)
+    [Codec.MessageParser (StaticCodec.toCodec schedule sc)]
+    [DecidableEq (ChallengeNode plainRoles schedule.toProtocol)]
     {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
     (haligned : sc.ChallengesAligned) (world : StatefulOracle unifSpec ambient)
     (sampler : QueryImpl (challengeWordSpec StmtIn U δ (StaticCodec.toCodec schedule sc)) ProbComp)

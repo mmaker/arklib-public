@@ -510,6 +510,7 @@ variable [DecidableEq StmtIn] [DecidableEq U] [∀ n, SampleableType (Vector U n
 
 /-- An ambient program runs on the ambient state alone. -/
 theorem run_liftAmbientHybrid {α β : Type} (codec : Codec protocol U)
+    [Codec.MessageParser codec]
     (ambientImpl : QueryImpl ambient (StateT α ProbComp))
     (sampler : QueryImpl (challengeWordSpec StmtIn U δ codec) ProbComp)
     (program : OracleComp ambient β) (s : α × WordState StmtIn U δ codec) :
@@ -530,6 +531,7 @@ theorem run_liftAmbientHybrid {α β : Type} (codec : Codec protocol U)
 
 /-- A sponge program runs on the simulator state alone. -/
 theorem run_liftSponge {α β : Type} (codec : Codec protocol U)
+    [Codec.MessageParser codec]
     (ambientImpl : QueryImpl ambient (StateT α ProbComp))
     (sampler : QueryImpl (challengeWordSpec StmtIn U δ codec) ProbComp)
     (program : OracleComp (duplexSpongeOracle StmtIn U) β)
@@ -553,6 +555,7 @@ theorem run_liftSponge {α β : Type} (codec : Codec protocol U)
 
 /-- A challenge-word program runs on the word cache alone. -/
 theorem run_liftWord {α β : Type} (codec : Codec protocol U)
+    [Codec.MessageParser codec]
     (ambientImpl : QueryImpl ambient (StateT α ProbComp))
     (sampler : QueryImpl (challengeWordSpec StmtIn U δ codec) ProbComp)
     (program : OracleComp (challengeWordSpec StmtIn U δ codec) β)
@@ -606,6 +609,7 @@ private theorem challengeWordSource_presample (codec : Codec protocol U)
 /-- A sponge program run by the simulator commutes with presampling the word cache and grows
 it. -/
 theorem spongeRun_presample (codec : Codec protocol U)
+    [Codec.MessageParser codec]
     (sampler : QueryImpl (challengeWordSpec StmtIn U δ codec) ProbComp) {β : Type}
     (program : OracleComp (duplexSpongeOracle StmtIn U) β) :
     PresampleCommutes sampler (Prod.snd : WordState StmtIn U δ codec → _) (fun w c => (w.1, c))
@@ -635,6 +639,7 @@ theorem spongeRun_presample (codec : Codec protocol U)
 /-- The word game preserves an invariant of its simulator state and word cache when the sponge
 and word steps preserve it. -/
 private theorem wordGameImpl_preservesInv {α : Type} (codec : Codec protocol U)
+    [Codec.MessageParser codec]
     (ambientImpl : QueryImpl ambient (StateT α ProbComp))
     (sampler : QueryImpl (challengeWordSpec StmtIn U δ codec) ProbComp)
     (inv : WordState StmtIn U δ codec → Prop)
@@ -672,6 +677,7 @@ variable [DecidableEq StmtIn] [DecidableEq U] [∀ n, SampleableType (Vector U n
 
 /-- A word game of a sequenced program runs the prefix, then the continuation. -/
 private theorem playWordGame_bind {α β : Type} (codec : Codec protocol U)
+    [Codec.MessageParser codec]
     (world : StatefulOracle unifSpec ambient)
     (sampler : QueryImpl (challengeWordSpec StmtIn U δ codec) ProbComp)
     (first : OracleComp (hybridSpec ambient StmtIn U δ codec) α)
@@ -686,6 +692,7 @@ private theorem playWordGame_bind {α β : Type} (codec : Codec protocol U)
 /-- From any state, the event of the DSFS decision on a collision-free table is bounded by the
 event of the direct decision, when the two views agree on collision-free tables. -/
 private theorem prEvent_spongeView_le_wordView {StmtOut : Type} (codec : Codec protocol U)
+    [Codec.MessageParser codec]
     (world : StatefulOracle unifSpec ambient)
     (sampler : QueryImpl (challengeWordSpec StmtIn U δ codec) ProbComp)
     (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
@@ -753,7 +760,8 @@ every state satisfying an invariant of the word game, the sponge view and the wo
 whenever the final table is collision-free. -/
 theorem prEvent_wordGame_le_direct {StmtOut : Type}
     {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) → Type}
-    (codec : Codec protocol U) (world : StatefulOracle unifSpec ambient)
+    (codec : Codec protocol U)
+    [Codec.MessageParser codec] (world : StatefulOracle unifSpec ambient)
     (sampler : QueryImpl (challengeWordSpec StmtIn U δ codec) ProbComp)
     (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn

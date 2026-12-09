@@ -72,7 +72,7 @@ abbrev WordState (StmtIn U : Type) [SpongeSize U] (δ : Nat) {protocol : Protoco
 
 /-- The word hybrid: private coins, the ambient world, the simulator programmed from the cached
 word oracle, and direct access to that oracle, all on one state. -/
-noncomputable def wordGameImpl {α : Type} (codec : Codec protocol U)
+noncomputable def wordGameImpl {α : Type} (codec : Codec protocol U) [Codec.MessageParser codec]
     (ambientImpl : QueryImpl ambient (StateT α ProbComp))
     (sampler : QueryImpl (challengeWordSpec StmtIn U δ codec) ProbComp) :
     QueryImpl (hybridSpec ambient StmtIn U δ codec)
@@ -92,7 +92,7 @@ noncomputable def wordGameImpl {α : Type} (codec : Codec protocol U)
 
 /-- Run a hybrid program with a fresh ambient world and empty simulator state and cache,
 returning the output and the final simulator state. -/
-noncomputable def playWordGame {α : Type} (codec : Codec protocol U)
+noncomputable def playWordGame {α : Type} (codec : Codec protocol U) [Codec.MessageParser codec]
     (ambientWorld : StatefulOracle unifSpec ambient)
     (sampler : QueryImpl (challengeWordSpec StmtIn U δ codec) ProbComp)
     (program : OracleComp (hybridSpec ambient StmtIn U δ codec) α) :

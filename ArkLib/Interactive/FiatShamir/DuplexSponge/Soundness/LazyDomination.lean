@@ -234,7 +234,8 @@ private theorem prEvent_freshBlockSource_inl_run_bind (key : SqueezeKey StmtIn U
 variable [SpongeUnit U] [DecidableEq StmtIn] [DecidableEq U]
 
 /-- The simulator with fresh blocks never repairs a capacity collision. -/
-private theorem simulatorWith_freshBlockSource_preservesInv (codec : Codec protocol U) :
+private theorem simulatorWith_freshBlockSource_preservesInv (codec : Codec protocol U)
+    [Codec.MessageParser codec] :
     QueryImpl.PreservesInv (simulatorWith (StmtIn := StmtIn) (δ := δ) codec freshBlockSource)
       (fun s => ¬ SpongeTable.CollisionFree s.1.table) := by
   have hcons : ∀ (entry : SpongeTableEntry StmtIn U) (table : SpongeTable StmtIn U),
@@ -272,7 +273,8 @@ variable [Fintype U]
 /-- **Lazy oracle dominated by the simulator.** Each step of the simulator with fresh blocks,
 read on its table and restricted to collision-free post-tables, puts on every event at most the
 mass of the lazy oracle's step from the same table. -/
-private theorem simulatorWith_freshBlockSource_dominatedUntilBad (codec : Codec protocol U) :
+private theorem simulatorWith_freshBlockSource_dominatedUntilBad (codec : Codec protocol U)
+    [Codec.MessageParser codec] :
     QueryImpl.DominatedUntilBad (simulatorWith (δ := δ) codec freshBlockSource)
       (lazySpongeImpl (StmtIn := StmtIn)) (fun s => s.1.table) (fun _ => True)
       (fun s => ¬ SpongeTable.CollisionFree s.1.table) := by
@@ -342,7 +344,7 @@ private theorem simulatorWith_freshBlockSource_dominatedUntilBad (codec : Codec 
 /-- **Domination hop.** An output event of the game run with the lazy ideal oracle is bounded by the
 same event, or a capacity collision in the final table, in the game run with the simulator and
 fresh uniform blocks. -/
-theorem prEvent_playGame_lazy_le_simulator (codec : Codec protocol U)
+theorem prEvent_playGame_lazy_le_simulator (codec : Codec protocol U) [Codec.MessageParser codec]
     (world : StatefulOracle unifSpec ambient) {α : Type}
     (program : OracleComp (unifSpec + (ambient + duplexSpongeOracle StmtIn U)) α)
     (P : α → Prop) :

@@ -5,7 +5,7 @@ Authors: Chung Thai Nguyen, Yuxi Zheng, Michele Orrù
 -/
 module
 
-public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.SpongeTable
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.Backtrack
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Compiler
 
 /-!
@@ -20,12 +20,12 @@ The block oracle is abstract. The hybrids answer it with fresh uniform blocks, w
 cached uniform challenge words, or with blocks of encoded challenges of the target Fiat–Shamir
 oracle. `challengeWordBlock` turns a challenge word oracle into a block oracle.
 
-The squeeze-key parser `parseSqueezeKey` is a classical unique choice, so the simulator and
-everything built from it are noncomputable. The concrete blocker is the codec: it records only
-that each encoder is injective (`encode_injective`, a `Prop`), with no decidable left inverse, so
-the prover messages of a squeeze key cannot be recovered computably from the absorbed units. A
-codec that also carries a parser with round-trip laws, such as the `MessageCodec` proposed in
-#1640, would remove this blocker.
+The squeeze-key parser follows the recorded permutation chain with BackTrack, recovers the salt
+and encoded prover messages by replaying the sponge cursors, and checks the resulting key by
+honest evaluation. `Codec.MessageParser` supplies the concrete partial inverse of each prover
+message encoder. No existence test over possible protocol transcripts selects the key.
+The remaining `noncomputable` declarations use classical equality to compare arbitrary
+interaction-tree keys in the programmed-key cache.
 -/
 
 @[expose] public section
@@ -42,12 +42,11 @@ def squeezeBlockSpec (StmtIn U : Type) [SpongeSize U] (δ : Nat) (protocol : Pro
     OracleSpec (SqueezeKey StmtIn U δ protocol) :=
   fun _ => Vector U (SpongeSize.R U)
 
-/-- The squeeze key whose honest input is `input`, if it is unique. -/
-noncomputable def parseSqueezeKey (codec : Codec protocol U) (table : SpongeTable StmtIn U)
-    (input : CanonicalSpongeState U) : Option (SqueezeKey StmtIn U δ protocol) := by
-  classical
-  exact if h : ∃! key : SqueezeKey StmtIn U δ protocol,
-      honestSqueezeInput codec table key = some input then some (Classical.choose h) else none
+/-- Recover a squeeze key by BackTrack and cursor replay, rejecting malformed encodings. -/
+def parseSqueezeKey (codec : Codec protocol U) [Codec.MessageParser codec]
+    (table : SpongeTable StmtIn U) (input : CanonicalSpongeState U) :
+    Option (SqueezeKey StmtIn U δ protocol) :=
+  recoverSqueezeKey codec table input
 
 /-- Recompose a state from a rate block and a capacity segment. -/
 def joinSpongeState (rate : Vector U (SpongeSize.R U)) (capacity : Vector U (SpongeSize.C U)) :
@@ -96,7 +95,7 @@ def simulatorInverse (output : CanonicalSpongeState U) :
       pure input
 
 /-- The squeeze key parsed at a fresh input, unless that key is already programmed. -/
-noncomputable def freshSqueezeKey (codec : Codec protocol U)
+noncomputable def freshSqueezeKey (codec : Codec protocol U) [Codec.MessageParser codec]
     (state : SimulatorState StmtIn U δ protocol) (input : CanonicalSpongeState U) :
     Option (SqueezeKey StmtIn U δ protocol) := by
   classical
@@ -106,7 +105,8 @@ noncomputable def freshSqueezeKey (codec : Codec protocol U)
 /-- The simulator's forward answer. A fresh input whose parsed squeeze key is not yet
 programmed gets that key's rate block and a uniform capacity; any other fresh input gets a
 uniform output. Each key is therefore programmed at most once. -/
-noncomputable def simulatorForward (codec : Codec protocol U) (input : CanonicalSpongeState U) :
+noncomputable def simulatorForward (codec : Codec protocol U)
+    [Codec.MessageParser codec] (input : CanonicalSpongeState U) :
     StateT (SimulatorState StmtIn U δ protocol) (SimulatorSource StmtIn U δ protocol)
       (CanonicalSpongeState U) := do
   let state ← get
@@ -129,7 +129,7 @@ noncomputable def simulatorForward (codec : Codec protocol U) (input : Canonical
           pure output
 
 /-- The simulator as a handler of the public duplex-sponge oracle. -/
-noncomputable def simulatorImpl (codec : Codec protocol U) :
+noncomputable def simulatorImpl (codec : Codec protocol U) [Codec.MessageParser codec] :
     QueryImpl (duplexSpongeOracle StmtIn U)
       (StateT (SimulatorState StmtIn U δ protocol) (SimulatorSource StmtIn U δ protocol)) where
   toFun

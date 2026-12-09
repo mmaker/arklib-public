@@ -31,8 +31,8 @@ inputs of all permutation calls, newest first.
 * Lockstep replay: two runs with the same operation shapes, the same
   calls and the same final state wrote the same units.
 
-Together they give `StaticCodec.honestSqueezeInput_injective` and the parser characterization
-`StaticCodec.parseSqueezeKey_eq_some_iff`.
+Together they give `StaticCodec.honestSqueezeInput_injective`. Correctness of the concrete
+BackTrack parser additionally requires reconstructing the honest chain and replaying its units.
 
 Alignment follows from the round conditions `NondegenerateRounds` of the zero-knowledge proof on
 schedules whose message types are inhabited
@@ -842,7 +842,8 @@ section ForwardLookup
 
 variable [DecidableEq U]
 
-private theorem SpongeTable.mem_of_forwardLookup_eq_some {table : SpongeTable StmtIn U}
+/-- A cached forward answer is recorded by a forward or inverse entry. -/
+theorem SpongeTable.mem_of_forwardLookup_eq_some {table : SpongeTable StmtIn U}
     {input output : CanonicalSpongeState U} (h : table.forwardLookup input = some output) :
     SpongeTableEntry.forward input output ∈ table ∨
       SpongeTableEntry.inverse input output ∈ table := by
@@ -930,7 +931,8 @@ def QueriesFresh : SpongeTable StmtIn U → Prop
 theorem queriesFresh_nil : QueriesFresh ([] : SpongeTable StmtIn U) := trivial
 
 omit [DecidableEq U] in
-private theorem mem_of_hashLookup_eq_some {table : SpongeTable StmtIn U} {stmt : StmtIn}
+/-- A cached hash answer is recorded in the table. -/
+theorem mem_of_hashLookup_eq_some {table : SpongeTable StmtIn U} {stmt : StmtIn}
     {capacity : Vector U (SpongeSize.C U)} (h : table.hashLookup stmt = some capacity) :
     SpongeTableEntry.hash stmt capacity ∈ table := by
   induction table with
@@ -1259,28 +1261,6 @@ theorem honestSqueezeInput_injective {δ : Nat} (schedule : StaticProtocol)
   simp only at hstmt hsalt hnode hblock
   subst hstmt hsalt hnode hblock
   rfl
-
-/-- Outside a capacity collision, the squeeze-key parser of a static codec with aligned
-challenges inverts honest evaluation. -/
-theorem parseSqueezeKey_eq_some_iff {δ : Nat} (schedule : StaticProtocol)
-    (sc : StaticCodec U schedule) (haligned : sc.ChallengesAligned)
-    {table : SpongeTable StmtIn U} (hcf : table.CollisionFree)
-    (input : CanonicalSpongeState U) (key : SqueezeKey StmtIn U δ schedule.toProtocol) :
-    parseSqueezeKey (toCodec schedule sc) table input = some key ↔
-      honestSqueezeInput (toCodec schedule sc) table key = some input := by
-  unfold parseSqueezeKey
-  constructor
-  · intro hparse
-    split_ifs at hparse with hunique
-    cases hparse
-    exact (Classical.choose_spec hunique).1
-  · intro hkey
-    have hunique : ∃! key' : SqueezeKey StmtIn U δ schedule.toProtocol,
-        honestSqueezeInput (toCodec schedule sc) table key' = some input :=
-      ⟨key, hkey, fun _ hkey' => honestSqueezeInput_injective schedule sc haligned hcf hkey' hkey⟩
-    split_ifs
-    exact congrArg some (honestSqueezeInput_injective schedule sc haligned hcf
-      (Classical.choose_spec hunique).1 hkey)
 
 end StaticCodec
 

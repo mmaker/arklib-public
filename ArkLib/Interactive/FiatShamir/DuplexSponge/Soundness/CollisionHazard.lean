@@ -229,7 +229,7 @@ theorem run_simulatorInverse [DecidableEq U] {τ : Type}
 variable [SpongeUnit U] [DecidableEq StmtIn] [DecidableEq U]
 
 /-- The simulator's forward step under a source that forwards private coins. -/
-theorem run_simulatorForward {τ : Type} (codec : Codec protocol U)
+theorem run_simulatorForward {τ : Type} (codec : Codec protocol U) [Codec.MessageParser codec]
     (source : QueryImpl (squeezeBlockSpec StmtIn U δ protocol + unifSpec) (StateT τ ProbComp))
     (hcoins : ∀ n, source (.inr n) = StateT.lift (query (spec := unifSpec) n))
     (input : CanonicalSpongeState U) (sim : SimulatorState StmtIn U δ protocol) (t : τ) :
@@ -255,6 +255,7 @@ theorem run_simulatorForward {τ : Type} (codec : Codec protocol U)
 
 /-- A simulator step adds at most one table entry. -/
 private theorem length_table_simulatorImpl_le {τ : Type} (codec : Codec protocol U)
+    [Codec.MessageParser codec]
     (source : QueryImpl (squeezeBlockSpec StmtIn U δ protocol + unifSpec) (StateT τ ProbComp))
     (hcoins : ∀ n, source (.inr n) = StateT.lift (query (spec := unifSpec) n))
     (q : (duplexSpongeOracle StmtIn U).Domain) (sim : SimulatorState StmtIn U δ protocol) (t : τ) :
@@ -296,7 +297,7 @@ private theorem length_table_simulatorImpl_le {τ : Type} (codec : Codec protoco
       simp [hz]
 
 /-- `simulatorWith` runs the simulator step and the source on the paired state. -/
-theorem run_simulatorWith {τ : Type} (codec : Codec protocol U)
+theorem run_simulatorWith {τ : Type} (codec : Codec protocol U) [Codec.MessageParser codec]
     (source : QueryImpl (squeezeBlockSpec StmtIn U δ protocol + unifSpec) (StateT τ ProbComp))
     (q : (duplexSpongeOracle StmtIn U).Domain) (s : SimulatorState StmtIn U δ protocol × τ) :
     ((simulatorWith codec source) q).run s =
@@ -306,6 +307,7 @@ theorem run_simulatorWith {τ : Type} (codec : Codec protocol U)
 
 /-- A step of `simulatorWith` adds at most one table entry. -/
 private theorem length_table_simulatorWith_le {τ : Type} (codec : Codec protocol U)
+    [Codec.MessageParser codec]
     (source : QueryImpl (squeezeBlockSpec StmtIn U δ protocol + unifSpec) (StateT τ ProbComp))
     (hcoins : ∀ n, source (.inr n) = StateT.lift (query (spec := unifSpec) n))
     (q : (duplexSpongeOracle StmtIn U).Domain) (s : SimulatorState StmtIn U δ protocol × τ) :
@@ -321,6 +323,7 @@ variable [Fintype U]
 /-- A simulator step from a collision-free table of length `k` creates a capacity collision with
 probability at most `(2k + 1) / |U|^C`. -/
 private theorem prEvent_simulatorImpl_not_collisionFree_le {τ : Type} (codec : Codec protocol U)
+    [Codec.MessageParser codec]
     (source : QueryImpl (squeezeBlockSpec StmtIn U δ protocol + unifSpec) (StateT τ ProbComp))
     (hcoins : ∀ n, source (.inr n) = StateT.lift (query (spec := unifSpec) n))
     (q : (duplexSpongeOracle StmtIn U).Domain) (sim : SimulatorState StmtIn U δ protocol) (t : τ)
@@ -381,6 +384,7 @@ private theorem prEvent_simulatorImpl_not_collisionFree_le {τ : Type} (codec : 
 /-- A step of `simulatorWith` from a collision-free table of length `k` creates a capacity
 collision with probability at most `(2k + 1) / |U|^C`. -/
 private theorem prEvent_simulatorWith_not_collisionFree_le {τ : Type} (codec : Codec protocol U)
+    [Codec.MessageParser codec]
     (source : QueryImpl (squeezeBlockSpec StmtIn U δ protocol + unifSpec) (StateT τ ProbComp))
     (hcoins : ∀ n, source (.inr n) = StateT.lift (query (spec := unifSpec) n))
     (q : (duplexSpongeOracle StmtIn U).Domain) (s : SimulatorState StmtIn U δ protocol × τ)
@@ -411,6 +415,7 @@ queries leaves a capacity collision in the simulator's table with probability at
 -/
 theorem prEvent_playWordGame_not_collisionFree_le
     [DecidableEq (ChallengeNode plainRoles protocol)] (codec : Codec protocol U)
+    [Codec.MessageParser codec]
     (world : StatefulOracle unifSpec ambient)
     (sampler : QueryImpl (challengeWordSpec StmtIn U δ codec) ProbComp) {α : Type}
     (program : OracleComp (hybridSpec ambient StmtIn U δ codec) α) (q : ℕ)

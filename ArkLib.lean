@@ -827,7 +827,12 @@ public import ArkLib.Interactive.FiatShamir.DuplexSponge.Programming
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Runner
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.SaltedVerifier
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Simulator
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.Backtrack
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.BacktrackChain
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.BacktrackReplay
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.CollisionHazard
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.D2SAlgo
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.D2SQuery
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.D2SSimulator
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.DirectVerifier
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.DirectVerifierBound
@@ -837,6 +842,7 @@ public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.LazyDominatio
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.LazySponge
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.LazySpongeEquiv
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.SpongeTable
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.TraceTransform
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.VerifierCoupling
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.WordGameBound
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.WordGames
@@ -1358,8 +1364,12 @@ public import ArkLib.Relation.Basic
 public import ArkLib.Relation.OracleBundle
 public import ArkLib.Relation.OracleInterface
 public import ArkLib.Relation.Prelude
+public import ArkLib.Security.DuplexSponge.Backtrack
+public import ArkLib.Security.DuplexSponge.Lookahead
 public import ArkLib.Security.DuplexSponge.Oracle
+public import ArkLib.Security.DuplexSponge.RateOnlyCache
 public import ArkLib.Security.DuplexSponge.Sponge
+public import ArkLib.Security.DuplexSponge.Trace
 public import ArkLib.Security.Game
 public import ArkLib.Security.PermutationProgramming.Comparison
 public import ArkLib.Security.PermutationProgramming.Conditioning
