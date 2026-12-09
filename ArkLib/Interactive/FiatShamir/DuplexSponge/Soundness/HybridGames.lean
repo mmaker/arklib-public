@@ -28,18 +28,18 @@ variable {ι StmtIn U : Type} {ambient : OracleSpec ι} [SpongeSize U] [SpongeUn
 /-- The DSFS soundness program: choose a statement and proof, then run the compiled verifier.
 It returns the statement with the accepted output, or `none` on rejection. -/
 def dsfsSoundnessCore {δ : Nat} {protocol : Protocol} {StmtOut : Type}
-    {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) → Type}
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    {ProverOut : Transcript (Protocol.narg (Proof U δ protocol)) → Type}
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (codec : Codec protocol U)
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ protocol)) ProverOut) :
     OracleComp (unifSpec + (ambient + duplexSpongeOracle StmtIn U))
       (Option (StmtIn × StmtOut)) := do
   let (stmt, ⟨proof, _⟩) ← adv.nargProgram
-  let tr : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) := ⟨proof, ()⟩
+  let tr : Transcript (Protocol.narg (Proof U δ protocol)) := ⟨proof, ()⟩
   let verdict ← liftComp
-    ((Interactive.DuplexSponge.Verifier.duplexSpongeFiatShamir V codec δ).decide stmt tr.path
-      (toPlainView _ tr)).run (unifSpec + (ambient + duplexSpongeOracle StmtIn U))
+    ((Interactive.DuplexSponge.Verifier.duplexSpongeFiatShamir V codec δ).verify stmt tr).run
+    (unifSpec + (ambient + duplexSpongeOracle StmtIn U))
   pure (verdict.map (stmt, ·))
 
 /-- Private coins, an ambient handler and a sponge handler on a product state. -/

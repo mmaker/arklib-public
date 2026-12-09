@@ -25,7 +25,7 @@ reduction and the simulator `zkSimulator`.
 
 namespace Interactive.DuplexSponge
 
-open Interaction PFunctor FreeM Interaction.TwoParty.Lens OracleComp OracleSpec Oracle
+open Interaction PFunctor FreeM Interaction.TwoParty.Lens OracleComp OracleSpec
 open scoped ENNReal NNReal
 
 local instance (α : Type) : MeasurableSpace α := ⊤

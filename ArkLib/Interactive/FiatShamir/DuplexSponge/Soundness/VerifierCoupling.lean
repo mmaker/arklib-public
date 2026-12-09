@@ -764,13 +764,12 @@ private theorem simulateQ_squeeze_getElem (table : SpongeTable StmtIn U) :
   | 0, _, _, _, _, i, hi => absurd hi (Nat.not_lt_zero i)
   | len + 1, sponge, encoded, next, h, i, hi => by
     rw [DuplexSponge.squeeze.eq_2] at h
+    simp only [DuplexSponge.squeezeOne, LawfulMonad.pure_bind] at h
     have hR := SpongeSize.R_pos U
-    split_ifs at h with hpos <;> simp only at hpos
-    · simp only [simulateQ_bind, simulateQ_HasQuery_query, simulateQ_pure,
-        Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-      obtain ⟨y, hy, rest, hrest, he⟩ := h
-      cases hrest
-      obtain ⟨⟨restVec, final⟩, hrec, hfin⟩ := he
+    split_ifs at h with hpos
+    · simp only [bind_assoc, LawfulMonad.pure_bind, simulateQ_bind, simulateQ_HasQuery_query,
+        simulateQ_pure, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+      obtain ⟨y, hy, ⟨restVec, final⟩, hrec, hfin⟩ := h
       cases hfin
       change table.forwardLookup sponge.state = some y at hy
       have hone : ((0 + 1 : Fin (SpongeSize.R U + 1)) : ℕ) = 1 := by
@@ -790,10 +789,9 @@ private theorem simulateQ_squeeze_getElem (table : SpongeTable StmtIn U) :
         simp only [hdiv, hmod, iterateLookup_succ', hy, Option.bind_some]
         rw [ih i (by omega), Vector.getElem_insertIdx_of_gt (by omega) (by omega)]
         rfl
-    · simp only [simulateQ_bind, simulateQ_pure,
+    · simp only [LawfulMonad.pure_bind, simulateQ_bind, simulateQ_pure,
         Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-      obtain ⟨rest, hrest, ⟨restVec, final⟩, hrec, hfin⟩ := h
-      cases hrest
+      obtain ⟨⟨restVec, final⟩, hrec, hfin⟩ := h
       cases hfin
       have hlt : sponge.squeezePos < Fin.last _ := by
         rw [Fin.lt_def]; have := sponge.squeezePos.is_le; simp; omega
@@ -826,7 +824,7 @@ node, `draw` returns the decoding of the units squeezed after the node's operati
 private theorem completeSponge_completeWith (impl : PartialSpongePermutation U) :
     ∀ (schedule : StaticProtocol) (sc : StaticCodec U schedule)
       (path : Path schedule.toProtocol) (sponge : CanonicalDuplexSponge U)
-      {view : PlainView schedule.toProtocol path} {final : CanonicalDuplexSponge U}
+      {view : TranscriptAt plainRoles schedule.toProtocol path} {final : CanonicalDuplexSponge U}
       (draw : (q : ChallengeNode plainRoles schedule.toProtocol) →
         Option (challengeSpec plainRoles schedule.toProtocol q)),
       (∀ node made reached, runSpongeOps impl sponge (StaticCodec.opsToChallenge schedule sc node) =
@@ -842,7 +840,7 @@ private theorem completeSponge_completeWith (impl : PartialSpongePermutation U) 
       hdraw, h => by
     change simulateQ impl (sponge.absorb (encode message).toList >>= fun mid =>
       completeSponge tail.toProtocol (StaticCodec.toCodec tail next) path mid >>= fun r =>
-        pure (PlainView.prepend (a := .message X) (rest := fun _ => tail.toProtocol) message r.1,
+        pure (TranscriptAt.prepend (a := .message X) (rest := fun _ => tail.toProtocol) message r.1,
           r.2)) = _ at h
     rw [simulateQ_bind] at h
     obtain ⟨mid, hmid, h⟩ := Option.bind_eq_some_iff.mp h
@@ -858,16 +856,16 @@ private theorem completeSponge_completeWith (impl : PartialSpongePermutation U) 
       (fun node made reached hrun encoded nxt hsq =>
         hdraw (ChallengeNode.child message node) _ reached
           (runSpongeOps_append_of_eq_some hwrite hrun) encoded nxt hsq) hrec
-    exact congrArg (fun o => PlainView.prepend (a := .message X)
+    exact congrArg (fun o => TranscriptAt.prepend (a := .message X)
       (rest := fun _ => tail.toProtocol) message <$> o) hview
   | .challenge C tail, .challenge size decode surj next, ⟨⟨⟩, path⟩, sponge, view, final, draw,
       hdraw, h => by
     change simulateQ impl (sponge.squeeze size >>= fun r =>
       completeSponge tail.toProtocol (StaticCodec.toCodec tail next) path r.2 >>= fun t =>
         pure (f := OracleComp _)
-          (α := PlainView (StaticProtocol.challenge C tail).toProtocol ⟨⟨⟩, path⟩ ×
+          (α := TranscriptAt plainRoles (StaticProtocol.challenge C tail).toProtocol ⟨⟨⟩, path⟩ ×
             CanonicalDuplexSponge U)
-          ((PlainView.prepend (a := .challenge C) (rest := fun _ => tail.toProtocol)
+          ((TranscriptAt.prepend (a := .challenge C) (rest := fun _ => tail.toProtocol)
             (decode r.1) t.1 :), t.2)) = _ at h
     rw [simulateQ_bind] at h
     obtain ⟨⟨encoded, mid⟩, hsq, h⟩ := Option.bind_eq_some_iff.mp h
@@ -889,14 +887,15 @@ private theorem completeSponge_completeWith (impl : PartialSpongePermutation U) 
     change rootDraw plainRoles (.challenge C) (fun _ => tail.toProtocol) draw rfl >>= _ = _
     rw [show rootDraw plainRoles (.challenge C) (fun _ => tail.toProtocol) draw rfl =
       some (decode encoded) from hroot]
-    exact congrArg (fun o => PlainView.prepend (a := .challenge C)
+    exact congrArg (fun o => TranscriptAt.prepend (a := .challenge C)
       (rest := fun _ => tail.toProtocol) (decode encoded) <$> o) hview
 
 /-- A replay of the verifier's sponge run against a table starts from the statement's hash answer,
 absorbs the salt, then completes the path through the table's forward answers. -/
 theorem simulateQ_completeFromStart_eq_some {δ : Nat} (table : SpongeTable StmtIn U)
     (protocol : Protocol) (codec : Codec protocol U) (stmt : StmtIn) (salt : Vector U δ)
-    (path : Path protocol) {view : PlainView protocol path} {final : CanonicalDuplexSponge U}
+    (path : Path protocol) {view : TranscriptAt plainRoles protocol path}
+    {final : CanonicalDuplexSponge U}
     (h : simulateQ (spongeTableImpl table) (completeFromStart protocol codec stmt salt path) =
       some (view, final)) :
     ∃ capacity made sponge, table.hashLookup stmt = some capacity ∧
@@ -989,14 +988,16 @@ omit [SpongeSize U] [SpongeUnit U] [DecidableEq StmtIn] [DecidableEq U] in
 proof's salt. -/
 theorem completeWith_of_wordViewProgram {δ : Nat} {protocol : Protocol} (codec : Codec protocol U)
     (stmt : StmtIn) (proof : Proof U δ protocol)
-    {cache : (challengeWordSpec StmtIn U δ codec).QueryCache} {view : PlainView protocol proof.2}
+    {cache : (challengeWordSpec StmtIn U δ codec).QueryCache}
+    {view : TranscriptAt plainRoles protocol proof.2}
     (h : simulateQ cache.toPartialImpl (wordViewProgram codec stmt proof) = some view) :
     completeWith protocol proof.2 (fun q => (cache (stmt, proof.1, q)).map Prod.fst) =
       some view := by
   rw [wordViewProgram, simulateQ_map, ← QueryImpl.simulateQ_compose, complete,
     simulateQ_completeWith] at h
   obtain ⟨salted, hsalted, rfl⟩ := Option.map_eq_some_iff.mp h
-  change PlainView.prepend (a := .message (Vector U δ)) (rest := fun _ => protocol) proof.1 <$>
+  change TranscriptAt.prepend (a := .message (Vector U δ)) (rest := fun _ => protocol)
+    proof.1 <$>
     completeWith protocol proof.2 _ = some salted at hsalted
   obtain ⟨tail, htail, rfl⟩ := Option.map_eq_some_iff.mp hsalted
   refine Eq.trans ?_ htail
@@ -1111,12 +1112,12 @@ theorem prEvent_wordGame_le_direct_of_aligned {ι : Type} {ambient : OracleSpec 
     (sc : StaticCodec U schedule)
     [Codec.MessageParser (StaticCodec.toCodec schedule sc)]
     [DecidableEq (ChallengeNode plainRoles schedule.toProtocol)]
-    {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
+    {ProverOut : Transcript (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
     (haligned : sc.ChallengesAligned) (world : StatefulOracle unifSpec ambient)
     (sampler : QueryImpl (challengeWordSpec StmtIn U δ (StaticCodec.toCodec schedule sc)) ProbComp)
     (hsampler : ∀ key, ∀ v ∈ support (sampler key),
       (StaticCodec.toCodec schedule sc).decode key.2.2 v.2 = v.1)
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ schedule.toProtocol)) ProverOut)
     (event : Option (StmtIn × StmtOut) → Prop) :

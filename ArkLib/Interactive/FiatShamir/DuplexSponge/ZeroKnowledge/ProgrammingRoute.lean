@@ -146,17 +146,17 @@ private theorem tagged_roundtrip {α : Type}
   cases kind <;> rfl
 
 /-- The generic real endpoint executes precisely the original salted prover. -/
-private theorem routedProver_real {δ : Nat} (schedule : StaticProtocol)
-    (codec : Codec schedule.toProtocol U)
+private theorem routedProver_real {δ : Nat} (protocol : Protocol)
+    (codec : Codec protocol U)
     (sampleSalt : OracleComp (unifSpec + ambient) (Vector U δ)) (stmt : StmtIn)
-    {ProverOut : Transcript plainRoles schedule.toProtocol → Type}
-    (prover : Prover plainRoles (unifSpec + ambient) schedule.toProtocol ProverOut) :
+    {Out : Type}
+    (prover : ProverStrategy (unifSpec + ambient) protocol (fun _ => Out)) :
     simulateQ (eraseRoute (ambient := ambient) (StmtIn := StmtIn) (U := U))
       (simulateQ (ProgrammingRoute.route (ambient := ambient)
         (StmtIn := StmtIn) (U := U))
         (TaggedProver.runProverFromStartTagged
-          schedule codec sampleSalt stmt prover)) =
-      runProverFromStart schedule codec sampleSalt stmt prover := by
+          codec sampleSalt stmt prover)) =
+      runProverFromStart codec sampleSalt stmt prover := by
   rw [tagged_roundtrip, TaggedProver.runProverFromStartTagged_real]
 
 end Interactive.DuplexSponge.ProgrammingRoute
@@ -171,48 +171,44 @@ continuation, so it does not contribute to the bad-table event.
 
 namespace Interactive.DuplexSponge.ProgrammingRoute
 
-open Interaction PFunctor FreeM Interaction.TwoParty.Lens OracleComp OracleSpec Oracle
+open Interaction PFunctor FreeM Interaction.TwoParty.Lens OracleComp OracleSpec
   Interactive.NARG
 
 variable {ι StmtIn U Output : Type} {ambient : OracleSpec ι}
   [SpongeUnit U] [SpongeSize U]
 
 /-- The chooser and honest prover in the shared generic source. -/
-def routedProgram {δ : Nat} (schedule : StaticProtocol)
-    (codec : Codec schedule.toProtocol U)
+def routedProgram {δ : Nat} (protocol : Protocol)
+    (codec : Codec protocol U)
     (sampleSalt : OracleComp (unifSpec + ambient) (Vector U δ))
-    {WitIn : StmtIn → Type} {StmtOut : Path schedule.toProtocol → Type}
-    {ProverOut : Transcript plainRoles schedule.toProtocol → Type}
-    (R : Interactive.Reduction ambient schedule.toProtocol StmtIn WitIn StmtOut ProverOut)
-    {inputRelation : PromiseRelation StmtIn}
-    (witness : ∀ stmt, inputRelation.Witness stmt → WitIn stmt)
+    {WitIn StmtOut WitOut : Type}
+    (R : Interactive.Reduction ambient protocol StmtIn WitIn StmtOut WitOut)
+    {inputRelation : Set (StmtIn × WitIn)}
     (adv : ZKDistinguisher (ambient + duplexSpongeOracle StmtIn U) inputRelation
-      (Proof U δ schedule.toProtocol) Output) :
+      (Proof U δ protocol) Output) :
     OracleComp (ProgrammingRoute.Target (ambient := ambient) (StmtIn := StmtIn) (U := U))
-      (adv.State × Proof U δ schedule.toProtocol) := do
-  let ⟨⟨stmt, wit⟩, aux⟩ ← simulateQ ProgrammingRoute.routePublic adv.choose
-  let proof ← simulateQ ProgrammingRoute.route
-    (TaggedProver.runProverFromStartTagged schedule codec sampleSalt stmt
-      (R.prover stmt (witness stmt wit.val)))
+      (adv.State × Proof U δ protocol) := do
+  let ⟨⟨⟨stmt, wit⟩, _⟩, aux⟩ ← simulateQ ProgrammingRoute.routePublic adv.choose
+  let (proof, _) ← simulateQ ProgrammingRoute.route
+    (TaggedProver.runProverFromStartTagged codec sampleSalt stmt
+      (R.prover stmt wit))
   pure (aux, proof)
 
 /-- The routed prefix erases to the actual chooser and prover. -/
-theorem routedProgram_real {δ : Nat} (schedule : StaticProtocol)
-    (codec : Codec schedule.toProtocol U)
+theorem routedProgram_real {δ : Nat} (protocol : Protocol)
+    (codec : Codec protocol U)
     (sampleSalt : OracleComp (unifSpec + ambient) (Vector U δ))
-    {WitIn : StmtIn → Type} {StmtOut : Path schedule.toProtocol → Type}
-    {ProverOut : Transcript plainRoles schedule.toProtocol → Type}
-    (R : Interactive.Reduction ambient schedule.toProtocol StmtIn WitIn StmtOut ProverOut)
-    {inputRelation : PromiseRelation StmtIn}
-    (witness : ∀ stmt, inputRelation.Witness stmt → WitIn stmt)
+    {WitIn StmtOut WitOut : Type}
+    (R : Interactive.Reduction ambient protocol StmtIn WitIn StmtOut WitOut)
+    {inputRelation : Set (StmtIn × WitIn)}
     (adv : ZKDistinguisher (ambient + duplexSpongeOracle StmtIn U) inputRelation
-      (Proof U δ schedule.toProtocol) Output) :
+      (Proof U δ protocol) Output) :
     simulateQ ProgrammingRoute.eraseRoute
-      (routedProgram schedule codec sampleSalt R witness adv) =
+      (routedProgram protocol codec sampleSalt R adv) =
     (do
-      let ⟨⟨stmt, wit⟩, aux⟩ ← adv.choose
-      let proof ← runProverFromStart schedule codec sampleSalt stmt
-        (R.prover stmt (witness stmt wit.val))
+      let ⟨⟨⟨stmt, wit⟩, _⟩, aux⟩ ← adv.choose
+      let (proof, _) ← runProverFromStart codec sampleSalt stmt
+        (R.prover stmt wit)
       pure (aux, proof)) := by
   simp only [routedProgram, simulateQ_bind, ProgrammingRoute.public_roundtrip,
     ProgrammingRoute.routedProver_real, simulateQ_pure]

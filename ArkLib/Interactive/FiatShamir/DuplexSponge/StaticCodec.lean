@@ -6,7 +6,7 @@ Authors: Chung Thai Nguyen, Yuxi Zheng, Michele Orrù
 module
 
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Codec
-public import ArkLib.Interactive.FiatShamir.DuplexSponge.StaticProtocol
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.StaticProtocol
 
 /-!
 # Position-indexed codec for static protocols

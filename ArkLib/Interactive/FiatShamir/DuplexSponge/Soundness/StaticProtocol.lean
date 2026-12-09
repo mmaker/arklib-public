@@ -8,11 +8,16 @@ module
 public import ArkLib.Interactive.Protocol
 
 /-!
-# Static protocols for duplex-sponge Fiat–Shamir
+# Fixed schedules for duplex-sponge soundness proofs
 
-A static protocol fixes the direction and type of every move before execution. It embeds into
-the interaction tree and can start or end with either party. The proof-only DSFS prover
-uses this schedule to stop after the last prover message, as in [CO25, Construction 4.3].
+A static protocol fixes the direction and type of every move before execution. The soundness
+proof uses this embedding into the native protocol tree to index verifier messages by position
+and to recover their positions from the lengths of encoded sponge traces.
+
+## Main definitions
+
+* `StaticProtocol.toProtocol`: embed the fixed schedule in the native interaction tree.
+* `StaticProtocol.challengePosition`: index a verifier-message node in schedule order.
 
 ## References
 
@@ -39,18 +44,6 @@ def toProtocol : StaticProtocol → Protocol
   | .message X tail => .message X fun _ => tail.toProtocol
   | .challenge C tail => .challenge C tail.toProtocol
 
-/-- Whether the schedule still has a prover message. -/
-def hasMessage : StaticProtocol → Bool
-  | .done => false
-  | .message _ _ => true
-  | .challenge _ tail => tail.hasMessage
-
-/-- Whether a verifier challenge precedes some later prover message. -/
-def hasChallengeBeforeMessage : StaticProtocol → Bool
-  | .done => false
-  | .message _ tail => tail.hasChallengeBeforeMessage
-  | .challenge _ tail => tail.hasMessage
-
 /-- The finite number of verifier-challenge positions in a static schedule. -/
 def challengeCount : StaticProtocol → Nat
   | .done => 0
@@ -67,13 +60,6 @@ def challengePosition : (schedule : StaticProtocol) →
   | .challenge _ _, ⟨.inl (), _⟩ => ⟨0, Nat.zero_lt_succ _⟩
   | .challenge _ tail, ⟨.inr ⟨⟨⟩, node⟩, h⟩ =>
       (tail.challengePosition ⟨node, h⟩).succ
-
-/-- The unique path through a suffix containing only verifier challenges. -/
-def pathWithoutMessages : (schedule : StaticProtocol) →
-    schedule.hasMessage = false → Path schedule.toProtocol
-  | .done, _ => ⟨⟩
-  | .message _ _, h => by cases h
-  | .challenge _ tail, h => ⟨⟨⟩, tail.pathWithoutMessages h⟩
 
 end StaticProtocol
 

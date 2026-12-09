@@ -6,6 +6,7 @@ Authors: Chung Thai Nguyen, Yuxi Zheng, Michele Orrù
 module
 
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.ZeroKnowledge.SecondHybridStatement
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.ZeroKnowledge.SimulatedGame
 
 /-!
 # The second zero-knowledge hybrid
@@ -22,7 +23,7 @@ between the real and simulated games.
 
 namespace Interactive.DuplexSponge.SecondHybrid
 
-open Interaction PFunctor FreeM Interaction.TwoParty.Lens OracleComp OracleSpec Oracle
+open Interaction PFunctor FreeM Interaction.TwoParty.Lens OracleComp OracleSpec
 open HybridHandler HybridProver SimulatedGame SecondHybridStatement
   Interactive.NARG PermutationProgramming ProgrammedHonestSponge
 open scoped NNReal ENNReal
@@ -31,56 +32,132 @@ variable {ι StmtIn U Output : Type} {ambient : OracleSpec ι}
   [SpongeUnit U] [SpongeSize U] [VCVCompatible StmtIn] [VCVCompatible U] [DecidableEq U]
   [FinEnum U] [Nonempty U]
 
-/-- The simulator before packaging its program: a sampled view and its compilation. -/
-def simulatorCore {δ : Nat} (protocol : Protocol) (codec : Codec protocol U)
-    (sampler : ChallengeSampler protocol codec)
-    (viewSimulator : HonestVerifierSimulator StmtIn protocol) (stmt : StmtIn) :
-    OracleComp (unifSpec + (ambient + duplexSpongeOracle StmtIn U))
-      (Proof U δ protocol × PermutationProgram U) := do
-  let view ← liftM (viewSimulator stmt)
-  compileView (ambient := ambient) protocol codec sampler (uniformSalt (U := U) δ) stmt view
-
-/-- The simulator is its core followed by packaging the program for the world. -/
 private theorem zkSimulator_eq {δ : Nat} (protocol : Protocol) (codec : Codec protocol U)
     (sampler : ChallengeSampler protocol codec) (world : StatefulOracle unifSpec ambient)
-    (viewSimulator : HonestVerifierSimulator StmtIn protocol) :
+    (viewSimulator : HonestVerifierSimulator ambient StmtIn protocol) :
     zkSimulator protocol codec sampler (uniformSalt (U := U) δ) world viewSimulator =
-      (fun stmt => do
-        let (proof, program) ← simulatorCore (ambient := ambient) (δ := δ) protocol codec
-          sampler viewSimulator stmt
-        pure (proof, (none, some program))) := by
+      packSimulatorCore world
+        (simulatorCore (δ := δ) protocol codec sampler viewSimulator) := by
   funext stmt
-  simp only [zkSimulator, simulatorCore, bind_assoc]
+  simp only [zkSimulator, packSimulatorCore, simulatorCore, bind_assoc]
+  refine bind_congr fun view => ?_
+  cases view with
+  | none => simp
+  | some =>
+    simp only [map_eq_bind_pure_comp, bind_assoc]
+    exact bind_congr fun ⟨_, _⟩ => rfl
 
-/-- **Second zero-knowledge hybrid.** Under a stateless ambient world, the programmed
-honest game and the simulated game differ by at most the honest-verifier simulation
-error and the total decoder bias. -/
-theorem programmedHonestGame_tv_zkSimExp_le {δ : Nat} (schedule : StaticProtocol)
-    (codec : Codec schedule.toProtocol U) (sampler : ChallengeSampler schedule.toProtocol codec)
-    [∀ c, SampleableType (challengeSpec plainRoles schedule.toProtocol c)]
-    {WitIn : StmtIn → Type} {StmtOut : Path schedule.toProtocol → Type}
-    {ProverOut : Transcript plainRoles schedule.toProtocol → Type}
-    (R : Interactive.Reduction ambient schedule.toProtocol StmtIn WitIn StmtOut ProverOut)
-    {inputRelation : PromiseRelation StmtIn}
-    (witness : ∀ stmt, inputRelation.Witness stmt → WitIn stmt)
-    (adv : ZKDistinguisher (ambient + duplexSpongeOracle StmtIn U) inputRelation
-      (Proof U δ schedule.toProtocol) Output)
+omit [VCVCompatible StmtIn] [DecidableEq U] in
+/-- Apply any proof-and-program continuation after the fixed-oracle second hop. -/
+private theorem chosenCore_tv_le {δ : Nat} (protocol : Protocol)
+    (codec : Codec protocol U) (sampler : ChallengeSampler protocol codec)
+    [∀ c, SampleableType (challengeSpec plainRoles protocol c)]
+    {WitIn StmtOut WitOut : Type}
+    (R : Interactive.Reduction ambient protocol StmtIn WitIn StmtOut WitOut)
     (ambImpl : QueryImpl ambient ProbComp)
-    (viewSimulator : HonestVerifierSimulator StmtIn schedule.toProtocol) (hvzkError : ℝ≥0)
-    (hvzk : R.hvzkWith (StatefulOracle.ofStateless ambImpl) inputRelation witness viewSimulator
-      (fun _ => (hvzkError : ℝ≥0∞)))
-    [SampleableType U] (bias : Codec.PositionBias schedule codec)
+    (viewSimulator : HonestVerifierSimulator ambient StmtIn protocol) (hvzkError : ℝ≥0)
+    [SampleableType U] (bias : Codec.PathBias protocol codec)
     (hsampler : SamplesUniformPreimages codec sampler)
-    (hrounds : NondegenerateRounds schedule codec) :
+    (hrounds : NondegenerateRounds protocol codec)
+    (hash : QueryImpl (StmtIn →ₒ Vector U (SpongeSize.C U)) Id)
+    (p : Equiv.Perm (CanonicalSpongeState U)) (stmt : StmtIn) (wit : WitIn)
+    (hview : discreteTVDist
+      (some <$> R.honestVerifierView (StatefulOracle.ofStateless ambImpl) stmt wit)
+      (viewSimulator stmt) ≤ hvzkError)
+    (finish : Option (Proof U δ protocol × PermutationProgram U) → ProbComp (Option Output)) :
     discreteTVDist
-      (FirstHybrid.programmedHonestGame schedule codec (liftM (uniformSalt (U := U) δ)) R
-        witness adv (StatefulOracle.ofStateless ambImpl))
+      (hybridCore ambImpl hash p protocol codec stmt (R.prover stmt wit) >>=
+        fun x => finish (some x))
+      (simulatedCore hash p protocol codec sampler viewSimulator stmt >>= finish) ≤
+    hvzkError + bias.total := by
+  rw [← bind_map_left]
+  refine (discreteTVDist.bind_le _ _ finish).trans ?_
+  refine (hybridCore_tv_simulatedCore_le ambImpl hash p protocol codec sampler R viewSimulator
+    stmt wit (Codec.PathBias.withUnitSampler _ (SampleableType.ofFintype U) bias) hsampler
+    hrounds).trans ?_
+  exact add_le_add hview le_rfl
+
+/-- The second transition after fixing the world draws and the chooser's result. -/
+private theorem chosenGame_tv_le {δ : Nat} (protocol : Protocol)
+    (codec : Codec protocol U) (sampler : ChallengeSampler protocol codec)
+    [∀ c, SampleableType (challengeSpec plainRoles protocol c)]
+    {WitIn StmtOut WitOut : Type}
+    (R : Interactive.Reduction ambient protocol StmtIn WitIn StmtOut WitOut)
+    {inputRelation : Set (StmtIn × WitIn)}
+    (adv : ZKDistinguisher (ambient + duplexSpongeOracle StmtIn U) inputRelation
+      (Proof U δ protocol) Output)
+    (ambImpl : QueryImpl ambient ProbComp)
+    (viewSimulator : HonestVerifierSimulator ambient StmtIn protocol) (hvzkError : ℝ≥0)
+    (hvzk : R.hvzkWith (StatefulOracle.ofStateless ambImpl) inputRelation viewSimulator
+      (fun _ => (hvzkError : ℝ≥0∞)))
+    [SampleableType U] (bias : Codec.PathBias protocol codec)
+    (hsampler : SamplesUniformPreimages codec sampler)
+    (hrounds : NondegenerateRounds protocol codec)
+    (hash : QueryImpl (StmtIn →ₒ Vector U (SpongeSize.C U)) Id)
+    (p : Equiv.Perm (CanonicalSpongeState U))
+    (z : ({ pair : StmtIn × WitIn // pair ∈ inputRelation } × adv.State) × PUnit) :
+    discreteTVDist
+      (do
+        let x ← (simulateQ (honestHandler ambImpl hash p)
+          (TaggedProver.runProverFromStartTagged codec (liftM (uniformSalt (U := U) δ))
+            z.1.1.val.1 (R.prover z.1.1.val.1 z.1.1.val.2))).run (z.2, [])
+        some <$> (simulateQ (FixedWorld.fixedWorldHandler (StatefulOracle.ofStateless ambImpl)
+          hash (PermutationConditioning.install p x.2.2))
+          (adv.distinguish z.1.2 x.1.1)).run' x.2.1)
+      (do
+        let w ← (simulateQ
+          (FixedWorld.fixedWorldHandler (StatefulOracle.ofStateless ambImpl) hash p)
+          (simulatorCore (δ := δ) protocol codec sampler viewSimulator z.1.1.val.1)).run z.2
+        finishFixedGame (StatefulOracle.ofStateless ambImpl) hash p
+          (adv.distinguish z.1.2) w) ≤ hvzkError + bias.total := by
+  let stmt : StmtIn := z.1.1.val.1
+  let wit : WitIn := z.1.1.val.2
+  have hstateless := fixedHandler_stateless ambImpl hash p
+    (simulatorCore (δ := δ) protocol codec sampler viewSimulator stmt) z.2
+  have hcore := simCore_fixed ambImpl hash p protocol (δ := δ) codec sampler viewSimulator stmt
+  rw [hstateless, hcore, bind_map_left]
+  let finish (result : Option (Proof U δ protocol × PermutationProgram U)) :
+      ProbComp (Option Output) :=
+    finishFixedGame (StatefulOracle.ofStateless ambImpl) hash p (adv.distinguish z.1.2)
+      (result, z.2)
+  have hreal := (taggedFromStart_run ambImpl hash p (δ := δ) protocol codec stmt
+    (R.prover stmt wit) z.2 []).bind_left (fun x => finish (some (x.1, x.2.2)))
+  simp only [bind_map_left, List.nil_append] at hreal
+  change discreteTVDist _
+    (simulatedCore hash p protocol codec sampler viewSimulator stmt >>= finish) ≤ _
+  refine le_of_eq_of_le (discreteTVDist.congr_evalDistEq hreal EvalDistEq.rfl) ?_
+  have h := hvzk stmt wit z.1.1.property
+  rw [ENNReal.ofReal_le_iff_le_toReal ENNReal.coe_ne_top, ENNReal.coe_toReal] at h
+  exact chosenCore_tv_le protocol codec sampler R ambImpl viewSimulator hvzkError bias
+    hsampler hrounds hash p stmt wit h finish
+
+/-- Under a stateless ambient world, the second transition costs the honest-verifier view
+error and the accumulated decoder bias. -/
+theorem programmedHonestGame_tv_zkSimExp_le {δ : Nat} (protocol : Protocol)
+    (codec : Codec protocol U) (sampler : ChallengeSampler protocol codec)
+    [∀ c, SampleableType (challengeSpec plainRoles protocol c)]
+    {WitIn StmtOut WitOut : Type}
+    (R : Interactive.Reduction ambient protocol StmtIn WitIn StmtOut WitOut)
+    {inputRelation : Set (StmtIn × WitIn)}
+    (adv : ZKDistinguisher (ambient + duplexSpongeOracle StmtIn U) inputRelation
+      (Proof U δ protocol) Output)
+    (ambImpl : QueryImpl ambient ProbComp)
+    (viewSimulator : HonestVerifierSimulator ambient StmtIn protocol) (hvzkError : ℝ≥0)
+    (hvzk : R.hvzkWith (StatefulOracle.ofStateless ambImpl) inputRelation viewSimulator
+      (fun _ => (hvzkError : ℝ≥0∞)))
+    [SampleableType U] (bias : Codec.PathBias protocol codec)
+    (hsampler : SamplesUniformPreimages codec sampler)
+    (hrounds : NondegenerateRounds protocol codec) :
+    discreteTVDist
+      (FirstHybrid.programmedHonestGame protocol codec (liftM (uniformSalt (U := U) δ)) R
+        adv (StatefulOracle.ofStateless ambImpl))
       (zkSimExp (idealWorldWith (StatefulOracle.ofStateless ambImpl))
-        (zkSimulator schedule.toProtocol codec sampler (uniformSalt (U := U) δ)
+        (zkSimulator protocol codec sampler (uniformSalt (U := U) δ)
           (StatefulOracle.ofStateless ambImpl) viewSimulator) adv) ≤
       hvzkError + bias.total := by
-  rw [programmedHonestGame_eq, zkSimulator_eq, zkSimExp_fixed,
-    ← FirstHybrid.permutationDistribution_eq]
+  have hsim := zkSimExp_fixed (StatefulOracle.ofStateless ambImpl) inputRelation
+    (simulatorCore (δ := δ) protocol codec sampler viewSimulator) adv
+  rw [programmedHonestGame_eq, zkSimulator_eq, hsim, ← FirstHybrid.permutationDistribution_eq]
   have hnonneg : (0 : ℝ) ≤ hvzkError + bias.total :=
     add_nonneg (NNReal.coe_nonneg _) (NNReal.coe_nonneg _)
   refine discreteTVDist.bind_bind_le_of_forall_le _ _ _ hnonneg fun s => ?_
@@ -92,24 +169,7 @@ theorem programmedHonestGame_tv_zkSimExp_le {δ : Nat} (schedule : StaticProtoco
   simp only [simulateQ_pure, StateT.run_pure, LawfulMonad.pure_bind]
   rw [← QueryImpl.simulateQ_compose]
   change discreteTVDist ((simulateQ (honestHandler ambImpl hash p) _).run _ >>= _) _ ≤ _
-  rw [fixedHandler_stateless, simulatorCore, simCore_fixed]
-  have hreal := (taggedFromStart_run ambImpl hash p (δ := δ) schedule codec z.1.1.1
-    (R.prover z.1.1.1 (witness z.1.1.1 z.1.1.2.val)) z.2 []).bind_left
-    (fun x => some <$> (simulateQ (FixedWorld.fixedWorldHandler
-      (StatefulOracle.ofStateless ambImpl) hash (PermutationConditioning.install p x.2.2))
-      (adv.distinguish z.1.2 x.1)).run' x.2.1)
-  refine le_of_eq_of_le (discreteTVDist.congr_evalDistEq hreal EvalDistEq.rfl) ?_
-  change discreteTVDist (_ >>= _)
-    ((fun r => (r, z.2)) <$> simulatedCore hash p schedule.toProtocol codec sampler
-      viewSimulator z.1.1.1 >>= _) ≤ _
-  simp only [bind_map_left, List.nil_append]
-  refine (discreteTVDist.bind_le _ _ _).trans ?_
-  refine (hybridCore_tv_simulatedCore_le ambImpl hash p schedule codec sampler R viewSimulator
-    z.1.1.1 (witness z.1.1.1 z.1.1.2.val)
-    (Codec.PositionBias.withUnitSampler _ (SampleableType.ofFintype U) bias) hsampler
-    hrounds).trans ?_
-  have h := hvzk z.1.1.1 z.1.1.2.val z.1.1.2.property
-  rw [ENNReal.ofReal_le_iff_le_toReal ENNReal.coe_ne_top, ENNReal.coe_toReal] at h
-  exact add_le_add h le_rfl
+  exact chosenGame_tv_le protocol codec sampler R adv ambImpl viewSimulator hvzkError hvzk
+    bias hsampler hrounds hash p z
 
 end Interactive.DuplexSponge.SecondHybrid

@@ -175,7 +175,7 @@ def answers [SampleableType S] (auxImpl : QueryImpl aux ProbComp) (p : Equiv.Per
     QueryImpl (EagerTable.Source (aux := aux) (S := S)) ProbComp where
   toFun
   | .inl q => auxImpl q
-  | .inr (.inl q) => pure (RandomPermutation.reply p q)
+  | .inr (.inl q) => pure (permutationOracleImpl p q)
   | .inr (.inr _) => $ᵗ S
 
 /-- Append a chronological log fragment to the two tables. -/
@@ -252,8 +252,8 @@ def eagerMixed (auxImpl : QueryImpl aux ProbComp) (p : Equiv.Perm S) :
   toFun
   | .inl q => StateT.mk fun trace => (fun a => (a, trace)) <$> auxImpl q
   | .inr (.inl q) => StateT.mk fun trace =>
-      pure (RandomPermutation.reply p q,
-        RandomPermutation.edge q (RandomPermutation.reply p q) :: trace)
+      pure (permutationOracleImpl p q,
+        RandomPermutation.edge q (permutationOracleImpl p q) :: trace)
   | .inr (.inr _) => StateT.mk fun trace =>
       (fun y => (y, trace)) <$> ($ᵗ S)
 
