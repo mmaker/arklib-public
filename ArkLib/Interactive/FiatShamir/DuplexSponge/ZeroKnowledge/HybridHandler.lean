@@ -22,7 +22,7 @@ installed permutation. The chooser never programs, so it runs under the fixed ha
 
 namespace Interactive.DuplexSponge.HybridHandler
 
-open Interaction PFunctor FreeM Interaction.TwoParty.Lens OracleComp OracleSpec Oracle
+open Interaction PFunctor FreeM Interaction.TwoParty.Lens OracleComp OracleSpec
   Interactive.NARG PermutationProgramming
 
 section Generic
@@ -129,23 +129,21 @@ private theorem hybrid_bridge (world : StatefulOracle unifSpec ambient)
 
 /-- The programmed honest game is the routed chooser and honest prover under the hybrid
 handler, followed by the second stage against the permutation with the program installed. -/
-theorem programmedHonestGame_eq {δ : Nat} (schedule : StaticProtocol)
-    (codec : Codec schedule.toProtocol U)
+theorem programmedHonestGame_eq {δ : Nat} (protocol : Protocol)
+    (codec : Codec protocol U)
     (sampleSalt : OracleComp (unifSpec + ambient) (Vector U δ))
-    {WitIn : StmtIn → Type} {StmtOut : Path schedule.toProtocol → Type}
-    {ProverOut : Transcript plainRoles schedule.toProtocol → Type}
-    (R : Interactive.Reduction ambient schedule.toProtocol StmtIn WitIn StmtOut ProverOut)
-    {inputRelation : PromiseRelation StmtIn}
-    (witness : ∀ stmt, inputRelation.Witness stmt → WitIn stmt)
+    {WitIn StmtOut WitOut : Type}
+    (R : Interactive.Reduction ambient protocol StmtIn WitIn StmtOut WitOut)
+    {inputRelation : Set (StmtIn × WitIn)}
     (adv : ZKDistinguisher (ambient + duplexSpongeOracle StmtIn U) inputRelation
-      (Proof U δ schedule.toProtocol) Output)
+      (Proof U δ protocol) Output)
     (world : StatefulOracle unifSpec ambient) :
-    FirstHybrid.programmedHonestGame schedule codec sampleSalt R witness adv world = (do
+    FirstHybrid.programmedHonestGame protocol codec sampleSalt R adv world = (do
       let s ← world.init
       let hash ← duplexSpongeHashOracleDistribution StmtIn U
       let p ← $ᵗ (Equiv.Perm (CanonicalSpongeState U))
       let z ← (simulateQ (hybridHandler world hash p)
-        (ProgrammingRoute.routedProgram schedule codec sampleSalt R witness adv)).run (s, [])
+        (ProgrammingRoute.routedProgram protocol codec sampleSalt R adv)).run (s, [])
       some <$> (simulateQ (FixedWorld.fixedWorldHandler world hash
         (PermutationConditioning.install p z.2.2)) (adv.distinguish z.1.1 z.1.2)).run' z.2.1) := by
   unfold FirstHybrid.programmedHonestGame FirstHybrid.hybridEndpoint
@@ -156,10 +154,10 @@ theorem programmedHonestGame_eq {δ : Nat} (schedule : StaticProtocol)
   have h := map_run_simulateQ_nested (FixedWorld.route hash)
     (Endpoints.withAuxTotal (FixedWorld.auxImpl world) (Endpoints.eagerHybridImpl p))
     (hybridHandler world hash p) KilledProgramming.Tables.programmed (hybrid_bridge world hash p)
-    (ProgrammingRoute.routedProgram schedule codec sampleSalt R witness adv) s
+    (ProgrammingRoute.routedProgram protocol codec sampleSalt R adv) s
     Endpoints.emptyTables
   change _ = StateT.run (simulateQ (hybridHandler world hash p)
-    (ProgrammingRoute.routedProgram schedule codec sampleSalt R witness adv)) (s, []) at h
+    (ProgrammingRoute.routedProgram protocol codec sampleSalt R adv)) (s, []) at h
   rw [← h, bind_map_left]
   rfl
 

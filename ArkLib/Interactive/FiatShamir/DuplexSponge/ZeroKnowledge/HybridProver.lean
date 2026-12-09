@@ -22,7 +22,7 @@ squeeze draws fresh recorded states, which the handler appends to its programmed
 
 namespace Interactive.DuplexSponge.HybridProver
 
-open Interaction PFunctor FreeM Interaction.TwoParty.Lens OracleComp OracleSpec Oracle
+open Interaction PFunctor FreeM Interaction.TwoParty.Lens OracleComp OracleSpec
 open HybridHandler
   Interactive.NARG PermutationProgramming ProgrammedHonestSponge ProgrammedSqueeze
 
@@ -167,20 +167,20 @@ appended to the programmed edges. -/
 private theorem tagged_run (ambImpl : QueryImpl ambient ProbComp)
     (hash : QueryImpl (StmtIn →ₒ Vector U (SpongeSize.C U)) Id)
     (p : Equiv.Perm (CanonicalSpongeState U)) :
-    (schedule : StaticProtocol) → (codec : Codec schedule.toProtocol U) →
-    {ProverOut : Transcript plainRoles schedule.toProtocol → Type} →
-    (prover : Prover plainRoles (unifSpec + ambient) schedule.toProtocol ProverOut) →
+    (protocol : Protocol) → (codec : Codec protocol U) → {Out : Type} →
+    (prover : ProverStrategy (unifSpec + ambient) protocol (fun _ => Out)) →
     (sponge : CanonicalDuplexSponge U) → (u : PUnit) → (l : PermutationProgram U) →
-    (simulateQ (honestHandler ambImpl hash p)
-      (TaggedProver.runProverSpongeTagged (StmtIn := StmtIn) schedule codec prover
+    (fun z => (z.1.1, z.2)) <$> (simulateQ (honestHandler ambImpl hash p)
+      (TaggedProver.runProverSpongeTagged (StmtIn := StmtIn) protocol codec prover
         sponge)).run (u, l) =ᵈ
       (fun r => (r.1, (u, l ++ r.2))) <$>
-        hybridSponge (QueryImpl.id' unifSpec + ambImpl) p schedule codec prover sponge
-  | .done, _, _, _, _, u, l => by
-    simp only [TaggedProver.runProverSpongeTagged, hybridSponge,
-      LawfulApplicative.map_pure, List.append_nil]
+        hybridSponge (QueryImpl.id' unifSpec + ambImpl) p protocol codec prover sponge
+  | .pure _, _, _, prover, _, u, l => by
+    simp only [TaggedProver.runProverSpongeTagged, hybridSponge, simulateQ_bind,
+      StateT.run_bind, _root_.map_bind, honestHandler_ambient, bind_map_left, simulateQ_pure,
+      StateT.run_pure, LawfulApplicative.map_pure, List.append_nil]
     exact EvalDistEq.rfl
-  | .message X tail, codec, _, prover, sponge, u, l => by
+  | .liftBind (.message X) rest, codec, _, prover, sponge, u, l => by
     simp only [TaggedProver.runProverSpongeTagged, hybridSponge, simulateQ_bind,
       StateT.run_bind, _root_.map_bind]
     refine (EvalDistEq.bind_left (evalDistEq_of_eq
@@ -188,29 +188,16 @@ private theorem tagged_run (ambImpl : QueryImpl ambient ProbComp)
     simp only [bind_map_left]
     refine EvalDistEq.bind_right _ fun step => ?_
     rcases step with ⟨message, nextProver⟩
-    dsimp only
-    cases hc : tail.hasChallengeBeforeMessage
-    · simp only [Bool.false_eq_true, ite_false, LawfulMonad.pure_bind, simulateQ_bind,
-        StateT.run_bind]
-      refine ((tagged_run ambImpl hash p tail (codec.child message) nextProver sponge u l).bind_left
-        _).trans ?_
-      simp only [bind_map_left, _root_.map_bind]
-      exact EvalDistEq.rfl
-    · simp only [ite_true, simulateQ_bind, StateT.run_bind, honestHandler_forward,
-        bind_map_left, _root_.map_bind]
-      refine EvalDistEq.bind_right _ fun next => ?_
-      refine ((tagged_run ambImpl hash p tail (codec.child message) nextProver next u l).bind_left
-        _).trans ?_
-      simp only [bind_map_left]
-      exact EvalDistEq.rfl
-  | .challenge C tail, codec, _, prover, sponge, u, l => by
-    by_cases hmsg : tail.hasMessage = false
-    · simp only [TaggedProver.runProverSpongeTagged, hmsg, ↓reduceDIte, hybridSponge,
-        LawfulApplicative.map_pure, List.append_nil]
-      exact EvalDistEq.rfl
-    have htrue : tail.hasMessage = true := by simpa using hmsg
-    simp only [TaggedProver.runProverSpongeTagged, hybridSponge, htrue,
-      Bool.true_eq_false, dite_false, simulateQ_bind, StateT.run_bind, _root_.map_bind]
+    simp only [simulateQ_bind, StateT.run_bind, honestHandler_forward,
+      bind_map_left, _root_.map_bind]
+    refine EvalDistEq.bind_right _ fun next => ?_
+    have h := (tagged_run ambImpl hash p (rest message) (codec.child message)
+      nextProver next u l).bind_left (fun z =>
+        (pure ((⟨message, z.1⟩ : Path (Protocol.message X rest)), z.2) : ProbComp _))
+    simpa only [bind_map_left, simulateQ_pure, StateT.run_pure, LawfulApplicative.map_pure] using h
+  | .liftBind (.challenge C) rest, codec, _, prover, sponge, u, l => by
+    simp only [TaggedProver.runProverSpongeTagged, hybridSponge, simulateQ_bind,
+      StateT.run_bind, _root_.map_bind]
     refine (EvalDistEq.bind_left (evalDistEq_of_eq
       (honestHandler_ambient ambImpl hash p prover (u, l))) _).trans ?_
     simp only [bind_map_left]
@@ -220,11 +207,13 @@ private theorem tagged_run (ambImpl : QueryImpl ambient ProbComp)
     refine (EvalDistEq.bind_left (honestHandler_program ambImpl hash p _ u l) _).trans ?_
     simp only [bind_map_left]
     refine EvalDistEq.bind_right _ fun result => ?_
-    refine ((tagged_run ambImpl hash p tail (codec.child ())
+    have h := (tagged_run ambImpl hash p (rest ()) (codec.child ())
       (continuations (codec.decode ⟨.inl (), rfl⟩ result.1.1)) result.1.2 u
-      (l ++ result.2)).bind_left _).trans ?_
-    simp only [bind_map_left, List.append_assoc]
-    exact EvalDistEq.rfl
+      (l ++ result.2)).bind_left (fun z =>
+        (pure ((⟨⟨⟩, z.1⟩ : Path (.liftBind (.challenge C) rest : Protocol)), z.2) :
+          ProbComp _))
+    simpa only [bind_map_left, simulateQ_pure, StateT.run_pure, LawfulApplicative.map_pure,
+      List.append_assoc] using h
 
 omit [VCVCompatible StmtIn] [DecidableEq U] in
 /-- The tagged honest prover from the start, with a uniform salt, under the hybrid handler is
@@ -232,19 +221,18 @@ the hash start, a uniform salt, normal absorption of the salt, and `hybridSponge
 recorded edges appended to the programmed edges. -/
 theorem taggedFromStart_run (ambImpl : QueryImpl ambient ProbComp)
     (hash : QueryImpl (StmtIn →ₒ Vector U (SpongeSize.C U)) Id)
-    (p : Equiv.Perm (CanonicalSpongeState U)) {δ : Nat} (schedule : StaticProtocol)
-    (codec : Codec schedule.toProtocol U) (stmt : StmtIn)
-    {ProverOut : Transcript plainRoles schedule.toProtocol → Type}
-    (prover : Prover plainRoles (unifSpec + ambient) schedule.toProtocol ProverOut)
+    (p : Equiv.Perm (CanonicalSpongeState U)) {δ : Nat} (protocol : Protocol)
+    (codec : Codec protocol U) (stmt : StmtIn) {Out : Type}
+    (prover : ProverStrategy (unifSpec + ambient) protocol (fun _ => Out))
     (u : PUnit) (l : PermutationProgram U) :
-    (simulateQ (honestHandler ambImpl hash p)
-      (TaggedProver.runProverFromStartTagged schedule codec
+    (fun z => (z.1.1, z.2)) <$> (simulateQ (honestHandler ambImpl hash p)
+      (TaggedProver.runProverFromStartTagged codec
         (liftM (uniformSalt (U := U) δ)) stmt prover)).run (u, l) =ᵈ
       (fun r => (r.1, (u, l ++ r.2))) <$> (do
         let sponge0 ← simulateQ (hashImpl hash) (DuplexSponge.start stmt)
         let salt ← uniformSalt (U := U) δ
         let sponge ← simulateQ (fixedForward p) (sponge0.absorb salt.toList)
-        let r ← hybridSponge (QueryImpl.id' unifSpec + ambImpl) p schedule codec prover sponge
+        let r ← hybridSponge (QueryImpl.id' unifSpec + ambImpl) p protocol codec prover sponge
         pure ((salt, r.1), r.2)) := by
   simp only [TaggedProver.runProverFromStartTagged, simulateQ_bind, StateT.run_bind,
     _root_.map_bind]
@@ -260,9 +248,9 @@ theorem taggedFromStart_run (ambImpl : QueryImpl ambient ProbComp)
     (honestHandler_forward ambImpl hash p _ (u, l))) _).trans ?_
   simp only [bind_map_left]
   refine EvalDistEq.bind_right _ fun sponge => ?_
-  refine ((tagged_run ambImpl hash p schedule codec prover sponge u l).bind_left _).trans ?_
-  simp only [bind_map_left, simulateQ_pure, StateT.run_pure]
-  exact EvalDistEq.rfl
+  have h := (tagged_run ambImpl hash p protocol codec prover sponge u l).bind_left
+    (fun z => (pure ((salt, z.1), z.2) : ProbComp _))
+  simpa only [bind_map_left, simulateQ_pure, StateT.run_pure, LawfulApplicative.map_pure] using h
 
 end Recorded
 
