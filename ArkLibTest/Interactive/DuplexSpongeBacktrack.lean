@@ -7,7 +7,6 @@ Authors: Chung Thai Nguyen, Yuxi Zheng, Michele Orrù
 import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.TraceTransform
 import ArkLib.Security.DuplexSponge.Lookahead
 import ArkLib.Security.DuplexSponge.RateOnlyCache
-import ArkLib.Interactive.FiatShamir.DuplexSponge.StaticProtocol
 
 /-! Concrete trace recovery with a partial salt block, malformed inputs, duplicate entries,
 inverse-query decoys and a verifier message spanning several rate blocks. -/
@@ -24,9 +23,9 @@ private instance : SpongeSize UInt8 where
 
 private abbrev Message := Vector UInt8 2
 private abbrev Reply := Vector UInt8 5
-private def schedule : StaticProtocol := .message Message (.challenge Reply .done)
+private def protocol : Protocol := .message Message fun _ => .challenge Reply .done
 
-private def codec : Codec schedule.toProtocol UInt8 where
+private def codec : Codec protocol UInt8 where
   messageSize _ := 2
   challengeSize _ := 5
   encode := fun ⟨node, h⟩ v =>
@@ -63,7 +62,7 @@ private instance : Codec.MessageParser codec where
     · contradiction
     · nomatch node
 
-private def key (block : Nat) : SqueezeKey UInt8 UInt8 1 schedule.toProtocol :=
+private def key (block : Nat) : SqueezeKey UInt8 UInt8 1 protocol :=
   ⟨9, #v[7], ⟨.inr ⟨#v[11, 12], .inl ()⟩, rfl⟩, block⟩
 
 -- The first salt byte and first message byte share a rate block. The second message byte
@@ -172,7 +171,7 @@ run_cmd do
 /-! The complete trace transform retains source tags and ambient replies. Repeated first-squeeze
 queries emit repeated FS entries, but LookAhead's missing suffix is sampled only once. -/
 
-private def messageOfNode (node : ChallengeNode plainRoles schedule.toProtocol) : Message :=
+private def messageOfNode (node : ChallengeNode plainRoles protocol) : Message :=
   match node with
   | ⟨.inl _, h⟩ => nomatch h
   | ⟨.inr ⟨message, .inl _⟩, _⟩ => message
@@ -188,7 +187,7 @@ private theorem messageOfNode_injective : Function.Injective messageOfNode := by
     · nomatch b
   · nomatch a
 
-private instance : DecidableEq (ChallengeNode plainRoles schedule.toProtocol) := fun a b =>
+private instance : DecidableEq (ChallengeNode plainRoles protocol) := fun a b =>
   if h : messageOfNode a = messageOfNode b then isTrue (messageOfNode_injective h)
   else isFalse fun hab => h (congrArg messageOfNode hab)
 
@@ -204,8 +203,8 @@ private def taggedTrace :
    (true, ⟨.inr (.inr (.inl #v[12, 22, 30])), #v[41, 42, 50]⟩),
    (true, ⟨.inl (), (23 : Nat)⟩)]
 
-private def wordOfReply (node : ChallengeNode plainRoles schedule.toProtocol)
-    (reply : Move plainRoles (node.val.position schedule.toProtocol)) : List UInt8 :=
+private def wordOfReply (node : ChallengeNode plainRoles protocol)
+    (reply : Move plainRoles (node.val.position protocol)) : List UInt8 :=
   match node with
   | ⟨.inl _, h⟩ => nomatch h
   | ⟨.inr ⟨_, .inl _⟩, _⟩ => reply.toList
