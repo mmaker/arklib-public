@@ -40,9 +40,10 @@ follows:
 ## Differences from [CO25, Theorem 6.2]
 
 The differences listed in the module docstring of `DuplexSponge/Soundness.lean` for
-[CO25, Theorem 6.1] apply here too: a static codec with constant output statement type and output
-relation, a finite inhabited statement type, rate alignment, one salt in the premise, one budget
-`Q` for hash, forward and inverse queries, the same decoder-bias term, and one collision term
+[CO25, Theorem 6.1] apply here too: a static codec with output statement type and output
+relation independent of the transcript, a finite inhabited statement type, rate alignment, one
+salt in the premise, one budget `Q` for hash, forward and inverse queries, the same decoder-bias
+term, and one collision term
 `(Q + L)² / |U|^C` in a one-sided event bound. In addition:
 
 * **Positive challenge lengths.** Every challenge occupies at least one unit (`hpos`), so that the
@@ -69,7 +70,7 @@ relation, a finite inhabited statement type, rate alignment, one salt in the pre
 
 namespace Interactive.DuplexSponge
 
-open OracleComp OracleSpec Oracle Interaction PFunctor FreeM Interaction.TwoParty.Lens
+open OracleComp OracleSpec Interaction PFunctor FreeM Interaction.TwoParty.Lens
 open scoped ENNReal
 
 variable {ι StmtIn StmtOut U : Type} {ambient : OracleSpec ι} [SpongeUnit U] [SpongeSize U]
@@ -83,8 +84,8 @@ variable {schedule : StaticProtocol} {δ : Nat}
   [∀ q, SampleableType (challengeSpec plainRoles (saltedProtocol U δ schedule.toProtocol) q)]
   [∀ node, SampleableType (challengeSpec plainRoles schedule.toProtocol node)]
   {ProverOut WitOut :
-    Transcript plainRoles (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
-  {WitIn : StmtIn → Type} {outputRelation : PromiseRelation StmtOut}
+    Transcript (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
+  {WitIn DecodedWit : Type}
 
 /-- For an adversary with at most `Q` public sponge queries, the probability of any event of the
 DSFS extraction program with the extractor `d2sExtractor codec E` in the ideal world is at most the
@@ -96,22 +97,20 @@ theorem prEvent_extractionProgram_duplexSpongeFiatShamir_le
     [Codec.MessageParser (StaticCodec.toCodec schedule sc)] (haligned : sc.ChallengesAligned)
     (hpos : ∀ node, 0 < (StaticCodec.toCodec schedule sc).challengeSize node)
     (bias : Codec.PositionBias schedule (StaticCodec.toCodec schedule sc))
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (world : StatefulOracle unifSpec ambient)
     (D : StmtIn → Extractor.OutputDecoder (roles := plainRoles)
       (protocol := Protocol.narg (Proof U δ schedule.toProtocol)) (ProverOut := ProverOut)
-      (WitOut := WitOut) (fun path => PromiseRelation.const outputRelation
-        (Proof U δ schedule.toProtocol) (Protocol.narg.pathEquiv path)))
+      (WitOut := WitOut) StmtOut DecodedWit)
     (E : Extractor.StraightLine
       (ambient + keyedChallengeSpec StmtIn (saltedProtocol U δ schedule.toProtocol))
-      (Protocol.narg (Path (saltedProtocol U δ schedule.toProtocol))) WitIn (saltedFamily WitOut))
+      (Protocol.narg (Path (saltedProtocol U δ schedule.toProtocol))) StmtIn WitIn
+      (saltedFamily WitOut))
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ schedule.toProtocol)) ProverOut) (Q : ℕ)
     (hQ : adv.nargProgram.IsQueryBoundP (publicQueryCounts (ι := ι) (StmtIn := StmtIn)
       (U := U)) Q)
-    (event : ((stmt : StmtIn) ×
-        DuplexSpongeOutcome (δ := δ) StmtOut ProverOut × Option (WitIn stmt)) →
-      Prop) :
+    (event : StmtIn × DuplexSpongeOutcome (δ := δ) StmtOut ProverOut × Option WitIn → Prop) :
     Pr{let z ← (idealWorldWith (StmtIn := StmtIn) (U := U) world).toStatefulOracle.experiment
         (NARG.extractionProgram
           (Verifier.duplexSpongeFiatShamir V (StaticCodec.toCodec schedule sc) δ)
@@ -119,7 +118,7 @@ theorem prEvent_extractionProgram_duplexSpongeFiatShamir_le
           adv)}[event z] ≤
       Pr{let z ← (world.prod (.cached _)).experiment
           (NARG.extractionProgram (prependSaltVerifier (U := U) V δ).fiatShamir
-            (fun stmt => (saltedDecoder outputRelation (D stmt)).reader) E
+            (fun stmt => (saltedDecoder (D stmt)).reader) E
             (d2sProver (StaticCodec.toCodec schedule sc) adv))}[
           event ⟨z.1, proofOutcome z.2.1, z.2.2⟩] +
         ((Q + sc.verifierQueryCount δ : ℕ) : ℝ≥0∞) ^ 2 /
@@ -151,7 +150,7 @@ Let `sc` be a static codec whose challenges are rate-aligned (`sc.ChallengesAlig
 at least one unit each (`hpos`), with decoder bias at most `bias.bound i` at each challenge
 position `i`. Suppose the salted Fiat–Shamir verifier `(prependSaltVerifier V δ).fiatShamir` is
 knowledge sound in the Fiat–Shamir world `world.prod (.cached _)` with extractor `E`, decoder
-`saltedDecoder outputRelation (D stmt)` and error `ε`, against provers making at most `Q` keyed
+`saltedDecoder (D stmt)` and error `ε`, against provers making at most `Q` keyed
 challenge queries. Then the DSFS verifier `Verifier.duplexSpongeFiatShamir V codec δ` is knowledge
 sound in the ideal duplex-sponge world `idealWorldWith world` with decoder `D` and extractor
 `d2sExtractor codec E`, against adversaries making at most `Q` hash and permutation queries,
@@ -172,44 +171,42 @@ theorem Verifier.duplexSpongeFiatShamir_knowledgeSoundnessWith
     [DecidableEq (ChallengeNode plainRoles schedule.toProtocol)]
     [DecidableEq (ChallengeNode plainRoles (saltedProtocol U δ schedule.toProtocol))]
     [∀ q, SampleableType (challengeSpec plainRoles (saltedProtocol U δ schedule.toProtocol) q)]
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (world : StatefulOracle unifSpec ambient)
-    (inputRelation : PromiseRelation StmtIn) (outputRelation : PromiseRelation StmtOut)
-    {ProverOut WitOut : Transcript plainRoles (Protocol.narg (Proof U δ schedule.toProtocol)) →
+    {WitIn DecodedWit : Type}
+    (inputRelation : Set (StmtIn × WitIn)) (outputRelation : Set (StmtOut × DecodedWit))
+    {ProverOut WitOut : Transcript (Protocol.narg (Proof U δ schedule.toProtocol)) →
       Type}
     (D : StmtIn → Extractor.OutputDecoder (roles := plainRoles)
       (protocol := Protocol.narg (Proof U δ schedule.toProtocol)) (ProverOut := ProverOut)
-      (WitOut := WitOut) (fun path => PromiseRelation.const outputRelation
-        (Proof U δ schedule.toProtocol) (Protocol.narg.pathEquiv path)))
+      (WitOut := WitOut) StmtOut DecodedWit)
     (E : Extractor.StraightLine
       (ambient + keyedChallengeSpec StmtIn (saltedProtocol U δ schedule.toProtocol))
-      (Protocol.narg (Path (saltedProtocol U δ schedule.toProtocol))) inputRelation.Witness
+      (Protocol.narg (Path (saltedProtocol U δ schedule.toProtocol))) StmtIn WitIn
       (saltedFamily WitOut))
     (Q : ℕ) (ε : ℝ≥0∞)
     (hKS : NARG.Verifier.knowledgeSoundnessWith (prependSaltVerifier (U := U) V δ).fiatShamir
-      (world.prod (.cached _)) fsKeyedCounts inputRelation
-      (PromiseRelation.const outputRelation (Path (saltedProtocol U δ schedule.toProtocol))) Q
-      (fun stmt => saltedDecoder outputRelation (D stmt)) E ε) :
+      (world.prod (.cached _)) fsKeyedCounts inputRelation outputRelation Q
+      (fun stmt => saltedDecoder (D stmt)) E ε) :
     NARG.Verifier.knowledgeSoundnessWith
       (Verifier.duplexSpongeFiatShamir V (StaticCodec.toCodec schedule sc) δ)
       (idealWorldWith (StmtIn := StmtIn) (U := U) world).toStatefulOracle
-      (publicQueryCounts (ι := ι) (StmtIn := StmtIn) (U := U)) inputRelation
-      (PromiseRelation.const outputRelation (Proof U δ schedule.toProtocol)) Q D
+      (publicQueryCounts (ι := ι) (StmtIn := StmtIn) (U := U)) inputRelation outputRelation Q D
       (d2sExtractor (StaticCodec.toCodec schedule sc) E)
       (ε + ((Q + sc.verifierQueryCount δ : ℕ) : ℝ≥0∞) ^ 2 /
           (Fintype.card U : ℝ≥0∞) ^ SpongeSize.C U + Q * bias.max + bias.total) := by
   intro adv
-  refine ⟨NARG.Verifier.experiment_adaptiveExtractionGame_marginal (StmtOut := fun _ => StmtOut)
-    (WitIn := inputRelation.Witness) _ _ _ _ adv.val, le_rfl, ?_⟩
+  refine ⟨NARG.Verifier.experiment_adaptiveExtractionGame_marginal (StmtOut := StmtOut)
+    (WitIn := WitIn) _ _ _ _ adv.val, le_rfl, ?_⟩
   obtain ⟨_, _, bound⟩ := hKS ⟨d2sProver (StaticCodec.toCodec schedule sc)
     adv.val, d2sProver_isQueryBound _ adv.val adv.property⟩
   have hbad := (NARG.Verifier.experiment_adaptiveExtractionGame_bad_eq
-    (StmtOut := fun _ => StmtOut) _ _ inputRelation _ _
+    (StmtOut := StmtOut) _ _ inputRelation _ _
     (d2sProver (StaticCodec.toCodec schedule sc) adv.val)
-    (fun stmt => (saltedDecoder outputRelation (D stmt)).judgement.valid)).symm.trans_le bound
+    (fun stmt => (saltedDecoder (D stmt)).judgement.valid outputRelation)).symm.trans_le bound
   refine (le_of_eq (NARG.Verifier.experiment_adaptiveExtractionGame_bad_eq
-    (StmtOut := fun _ => StmtOut) _ _ inputRelation _ _ adv.val
-    (fun stmt => (D stmt).judgement.valid))).trans ?_
+    (StmtOut := StmtOut) _ _ inputRelation _ _ adv.val
+    (fun stmt => (D stmt).judgement.valid outputRelation))).trans ?_
   refine (prEvent_extractionProgram_duplexSpongeFiatShamir_le sc haligned hpos bias V world D E
     adv.val Q adv.property _).trans ?_
   gcongr
@@ -231,36 +228,34 @@ theorem Verifier.duplexSpongeFiatShamir_knowledgeSoundnessWith_of_sr
     [DecidableEq (ChallengeNode plainRoles schedule.toProtocol)]
     [DecidableEq (ChallengeNode plainRoles (saltedProtocol U δ schedule.toProtocol))]
     [∀ q, SampleableType (challengeSpec plainRoles (saltedProtocol U δ schedule.toProtocol) q)]
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (world : StatefulOracle unifSpec ambient)
-    (inputRelation : PromiseRelation StmtIn) (outputRelation : PromiseRelation StmtOut)
-    {ProverOut WitOut : Transcript plainRoles (Protocol.narg (Proof U δ schedule.toProtocol)) →
+    {WitIn DecodedWit : Type}
+    (inputRelation : Set (StmtIn × WitIn)) (outputRelation : Set (StmtOut × DecodedWit))
+    {ProverOut WitOut : Transcript (Protocol.narg (Proof U δ schedule.toProtocol)) →
       Type}
     (D : StmtIn → Extractor.OutputDecoder (roles := plainRoles)
       (protocol := Protocol.narg (Proof U δ schedule.toProtocol)) (ProverOut := ProverOut)
-      (WitOut := WitOut) (fun path => PromiseRelation.const outputRelation
-        (Proof U δ schedule.toProtocol) (Protocol.narg.pathEquiv path)))
+      (WitOut := WitOut) StmtOut DecodedWit)
     (E : SRExtractor ambient StmtIn (saltedProtocol U δ schedule.toProtocol)
-      inputRelation.Witness (fun _ path => saltedFamily WitOut ⟨path, ()⟩))
+      WitIn (fun _ path => saltedFamily WitOut ⟨path, ()⟩))
     (Q : ℕ) (ε : ℝ≥0∞)
     (hSR : (prependSaltVerifier (U := U) V δ).srKnowledgeSoundnessWith world fsKeyedCounts
-      inputRelation
-      (PromiseRelation.const outputRelation (Path (saltedProtocol U δ schedule.toProtocol)))
-      (FiatShamir.srClaim fun stmt => saltedDecoder outputRelation (D stmt))
-      (FiatShamir.srWitness fun stmt => saltedDecoder outputRelation (D stmt))
-      (FiatShamir.srReadOut fun stmt => saltedDecoder outputRelation (D stmt)) E Q ε) :
+      inputRelation outputRelation
+      (FiatShamir.srClaim fun stmt => saltedDecoder (D stmt))
+      (FiatShamir.srWitness fun stmt => saltedDecoder (D stmt))
+      (FiatShamir.srReadOut fun stmt => saltedDecoder (D stmt)) E Q ε) :
     NARG.Verifier.knowledgeSoundnessWith
       (Verifier.duplexSpongeFiatShamir V (StaticCodec.toCodec schedule sc) δ)
       (idealWorldWith (StmtIn := StmtIn) (U := U) world).toStatefulOracle
-      (publicQueryCounts (ι := ι) (StmtIn := StmtIn) (U := U)) inputRelation
-      (PromiseRelation.const outputRelation (Proof U δ schedule.toProtocol)) Q D
+      (publicQueryCounts (ι := ι) (StmtIn := StmtIn) (U := U)) inputRelation outputRelation Q D
       (d2sExtractor (StaticCodec.toCodec schedule sc) E.toNARG)
       (ε + ((Q + sc.verifierQueryCount δ : ℕ) : ℝ≥0∞) ^ 2 /
           (Fintype.card U : ℝ≥0∞) ^ SpongeSize.C U + Q * bias.max + bias.total) := by
   refine Verifier.duplexSpongeFiatShamir_knowledgeSoundnessWith schedule sc haligned hpos bias δ V
     world inputRelation outputRelation D E.toNARG Q ε
     (((prependSaltVerifier (U := U) V δ).fiatShamir_knowledgeSoundness_iff_sr world fsKeyedCounts
-      Q inputRelation _ E.toNARG ε).mpr ?_)
+      Q inputRelation (fun stmt => saltedDecoder (D stmt)) E.toNARG ε).mpr ?_)
   rw [SRExtractor.toSR_toNARG]
   exact hSR
 

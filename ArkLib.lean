@@ -888,6 +888,7 @@ public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.NativeDirect
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.NativeHistorySupport
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.NativeQueryCoupling
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.NativeVerifierCoupling
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.PositionBias
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.RateCache
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.RateCacheCoupling
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.SpongeTable

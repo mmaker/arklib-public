@@ -5,28 +5,30 @@ Authors: Chung Thai Nguyen, Yuxi Zheng, Michele Orrù
 -/
 module
 
-public import ArkLib.Interactive.FiatShamir.DuplexSponge.ZeroKnowledge.HonestBudget
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.StaticCodec
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.CollisionHazard
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.Defs
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.DirectVerifier
+public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.QueryBounds
+public import ArkLib.Security.DuplexSponge.Lookahead
 
 /-!
 # The sponge-query budget of the duplex-sponge verifier
 
 For a static codec, the DSFS verifier's sponge work does not depend on the proof: it makes one
 hash query, absorbs the `δ` salt units, and then absorbs or squeezes the fixed number of units of
-each move. An absorb or squeeze of `n` units makes at most `⌈n / R⌉` permutation calls, from any
-cursor position. `StaticCodec.verifierQueryCount` adds these per-move bounds. The sum over the
-moves is the honest budget `honestBudget` of the zero-knowledge proof at the fixed sizes
-`StaticCodec.sizes`, so `verifierQueryCount` is one hash query plus the honest permutation budget
-`⌈δ / R⌉ + honestBudget` of `HonestBudget.runProverFromStartTagged_bound`.
+each move. An absorb or squeeze of `n` units makes at most `⌈n / R⌉` permutation calls.
+The verifier budget adds these bounds over the schedule, plus the salt absorption and the
+initial hash query.
 
-## Main statements
+## Main definitions
 
-* `StaticCodec.hasSizes_toCodec`: the codec of a static codec has the sizes `StaticCodec.sizes`.
-* `StaticCodec.verifierQueryCount`: `1 + ⌈δ / R⌉ + Σ ⌈size / R⌉`, the sum ranging over the fixed
-  encoded sizes of all moves of the schedule.
+* `StaticCodec.permutationQueryCount`: the sum of `⌈size / R⌉` over the fixed encoded sizes
+  of the interaction's moves.
+* `StaticCodec.verifierQueryCount`: `1 + ⌈δ / R⌉ + permutationQueryCount`.
+
+## Main results
+
 * `completeFromStart_isTotalQueryBound`: the DSFS transcript completion makes at most
   `verifierQueryCount` hash and permutation queries.
 * `isQueryBoundP_liftPublic_dsfsSoundnessCore`: an adversary with at most `Q` public sponge
@@ -39,6 +41,7 @@ moves is the honest budget `honestBudget` of the zero-knowledge proof at the fix
 namespace Interactive.DuplexSponge
 
 open OracleComp OracleSpec Interaction PFunctor FreeM Interaction.TwoParty.Lens
+open DuplexSpongeFS
 
 section Lifts
 
@@ -65,141 +68,46 @@ theorem isTotalQueryBound_liftComp [MonadLiftT (OracleQuery spec) (OracleQuery s
 
 end Lifts
 
-section Sponge
-
-variable {U C : Type} [SpongeUnit U] [SpongeSize U] [SpongeState U C]
-
-/-- Absorbing `n` units from absorb cursor `a` makes at most `(a + n - 1) / R` permutation
-calls. -/
-private theorem absorb_isTotalQueryBound_cursor (sponge : DuplexSponge U C) (xs : List U) :
-    IsTotalQueryBound (sponge.absorb xs)
-      ((sponge.absorbPos + xs.length - 1) / SpongeSize.R U) := by
-  have hR := SpongeSize.R_pos U
-  induction xs generalizing sponge with
-  | nil => exact trivial
-  | cons x xs ih =>
-    have hle := sponge.absorbPos.is_le
-    unfold DuplexSponge.absorb
-    split
-    · rename_i h
-      refine isTotalQueryBound_query_bind_iff.mpr ⟨?_, fun _ => (ih _).mono (le_of_eq ?_)⟩
-      · rw [h]; exact Nat.div_pos (by simp) hR
-      · have h1 : (((1 : Fin (SpongeSize.R U + 1)) : Nat)) = 1 :=
-          Nat.mod_eq_of_lt (by omega : 1 < SpongeSize.R U + 1)
-        change ((((1 : Fin (SpongeSize.R U + 1)) : Nat)) + xs.length - 1) / _ = _
-        rw [h1, h, List.length_cons,
-          show SpongeSize.R U + (xs.length + 1) - 1 = (1 + xs.length - 1) + SpongeSize.R U * 1 by
-            omega, Nat.add_mul_div_left _ _ hR]
-        exact (Nat.add_sub_cancel _ _).symm
-    · rename_i h
-      refine (ih _).mono (le_of_eq ?_)
-      have hlt : sponge.absorbPos < Fin.last (SpongeSize.R U) := by
-        rw [Fin.lt_def, Fin.val_last]
-        omega
-      change (((sponge.absorbPos + 1 : Fin (SpongeSize.R U + 1)) : Nat) + xs.length - 1) / _ = _
-      rw [Fin.val_add_one_of_lt hlt, List.length_cons]
-      congr 1
-      omega
-
-/-- Squeezing `n` units from squeeze cursor `s` makes at most `(s + n - 1) / R` permutation
-calls. -/
-private theorem squeeze_isTotalQueryBound_cursor (sponge : DuplexSponge U C) (n : Nat) :
-    IsTotalQueryBound (sponge.squeeze n)
-      ((sponge.squeezePos + n - 1) / SpongeSize.R U) := by
-  have hR := SpongeSize.R_pos U
-  induction n generalizing sponge with
-  | zero => exact trivial
-  | succ n ih =>
-    have hle := sponge.squeezePos.is_le
-    unfold DuplexSponge.squeeze
-    dsimp only
-    split_ifs with h
-    · simp only [LawfulMonad.pure_bind]
-      refine isTotalQueryBound_query_bind_iff.mpr ⟨?_, fun _ => ?_⟩
-      · rw [h]; exact Nat.div_pos (by omega) hR
-      · have h1 : (((0 + 1 : Fin (SpongeSize.R U + 1)) : Nat)) = 1 :=
-          by rw [zero_add]; exact Nat.mod_eq_of_lt (by omega : 1 < SpongeSize.R U + 1)
-        simp only [LawfulMonad.bind_pure_comp]
-        refine (isTotalQueryBound_map _ (ih _)).mono (le_of_eq ?_)
-        change ((((0 + 1 : Fin (SpongeSize.R U + 1)) : Nat)) + n - 1) / _ = _
-        rw [h1, h,
-          show SpongeSize.R U + (n + 1) - 1 = (1 + n - 1) + SpongeSize.R U * 1 by
-            omega, Nat.add_mul_div_left _ _ hR]
-        exact (Nat.add_sub_cancel _ _).symm
-    · simp only [LawfulMonad.pure_bind, LawfulMonad.bind_pure_comp]
-      refine (isTotalQueryBound_map _ (ih _)).mono (le_of_eq ?_)
-      have hlt : sponge.squeezePos < Fin.last (SpongeSize.R U) := by
-        rw [Fin.lt_def, Fin.val_last]
-        omega
-      change (((sponge.squeezePos + 1 : Fin (SpongeSize.R U + 1)) : Nat) + n - 1) / _ = _
-      rw [Fin.val_add_one_of_lt hlt]
-      congr 1
-      omega
-
-/-- Absorbing `n` units makes at most `⌈n / R⌉` permutation calls, from any cursor. -/
-private theorem absorb_isTotalQueryBound_rateBlocks (sponge : DuplexSponge U C) (xs : List U) :
-    IsTotalQueryBound (sponge.absorb xs) (rateBlocks U xs.length) :=
-  (absorb_isTotalQueryBound_cursor sponge xs).mono
-    (Nat.div_le_div_right (by have := sponge.absorbPos.is_le; omega))
-
-/-- Squeezing `n` units makes at most `⌈n / R⌉` permutation calls, from any cursor. -/
-private theorem squeeze_isTotalQueryBound_rateBlocks (sponge : DuplexSponge U C) (n : Nat) :
-    IsTotalQueryBound (sponge.squeeze n) (rateBlocks U n) :=
-  (squeeze_isTotalQueryBound_cursor sponge n).mono
-    (Nat.div_le_div_right (by have := sponge.squeezePos.is_le; omega))
-
-end Sponge
-
 namespace StaticCodec
 
-variable {U : Type}
+variable {U : Type} [SpongeSize U]
 
-/-- The fixed encoded sizes of a static codec, in schedule order. -/
-def sizes : {schedule : StaticProtocol} → StaticCodec U schedule → schedule.Sizes
-  | _, .done => ()
-  | _, .message size _ _ next => (size, next.sizes)
-  | _, .challenge size _ _ next => (size, next.sizes)
-
-/-- Every encoded length of a static codec is its fixed size, whatever the earlier messages. -/
-theorem hasSizes_toCodec [SpongeUnit U] : ∀ {schedule : StaticProtocol}
-    (sc : StaticCodec U schedule), Codec.HasSizes schedule (toCodec schedule sc) sc.sizes
-  | _, .done => trivial
-  | _, .message _ _ _ next => ⟨rfl, fun _ => hasSizes_toCodec next⟩
-  | _, .challenge _ _ _ next => ⟨rfl, hasSizes_toCodec next⟩
-
-variable [SpongeSize U]
+/-- The sum of rate blocks for the fixed encoded sizes of the interaction's moves. -/
+def permutationQueryCount : {schedule : StaticProtocol} → StaticCodec U schedule → Nat
+  | _, .done => 0
+  | _, .message size _ _ next => Lookahead.numBlocks (U := U) size + next.permutationQueryCount
+  | _, .challenge size _ _ next => Lookahead.numBlocks (U := U) size + next.permutationQueryCount
 
 /-- A bound on the sponge queries of the DSFS verifier with salt length `δ`: one hash query,
-`⌈δ / R⌉` permutation calls to absorb the salt, and the honest budget `honestBudget U schedule
-sc.sizes = Σ ⌈size / R⌉` of the zero-knowledge proof for the moves. Each absorb and squeeze is
-rounded up to whole rate blocks separately, so this may exceed the exact count by at most one per
-move. -/
+`⌈δ / R⌉` permutation calls to absorb the salt, and `sc.permutationQueryCount` for the moves. Each
+absorb and squeeze is rounded up separately, so the bound can exceed the exact
+count by at most one per move. -/
 def verifierQueryCount {schedule : StaticProtocol} (sc : StaticCodec U schedule) (δ : Nat) :
     Nat :=
-  1 + rateBlocks U δ + honestBudget U schedule sc.sizes
+  1 + Lookahead.numBlocks (U := U) δ + sc.permutationQueryCount
 
 end StaticCodec
 
 variable {U : Type} [SpongeUnit U] [SpongeSize U]
 
-/-- Completing a static path makes at most `honestBudget` permutation calls. -/
+/-- Completing a static path makes at most `sc.permutationQueryCount` permutation calls. -/
 private theorem completeSponge_isTotalQueryBound : {schedule : StaticProtocol} →
     (sc : StaticCodec U schedule) → (path : Path schedule.toProtocol) →
     (sponge : CanonicalDuplexSponge U) →
     IsTotalQueryBound (completeSponge schedule.toProtocol (StaticCodec.toCodec schedule sc) path
-      sponge) (honestBudget U schedule sc.sizes)
+      sponge) (sc.permutationQueryCount)
   | _, .done, _, _ => trivial
   | _, .message size encode _ next, ⟨message, path⟩, sponge => by
-    simp only [StaticCodec.sizes, honestBudget]
-    refine isTotalQueryBound_bind ((absorb_isTotalQueryBound_rateBlocks sponge _).mono
+    simp only [StaticCodec.permutationQueryCount]
+    refine isTotalQueryBound_bind ((DuplexSponge.absorb_isTotalQueryBound_blocks sponge _).mono
       (le_of_eq (by rw [Vector.length_toList]; rfl))) fun next' => ?_
-    rw [← Nat.add_zero (honestBudget U _ next.sizes)]
+    rw [← Nat.add_zero (next.permutationQueryCount)]
     exact isTotalQueryBound_bind (completeSponge_isTotalQueryBound next path next') fun _ =>
       (trivial : IsTotalQueryBound (pure _) 0)
   | _, .challenge size decode _ next, ⟨⟨⟩, path⟩, sponge => by
-    simp only [StaticCodec.sizes, honestBudget]
-    refine isTotalQueryBound_bind (squeeze_isTotalQueryBound_rateBlocks _ _) fun z => ?_
-    rw [← Nat.add_zero (honestBudget U _ next.sizes)]
+    simp only [StaticCodec.permutationQueryCount]
+    refine isTotalQueryBound_bind (DuplexSponge.squeeze_isTotalQueryBound_blocks _ _) fun z => ?_
+    rw [← Nat.add_zero (next.permutationQueryCount)]
     exact isTotalQueryBound_bind (completeSponge_isTotalQueryBound next path z.2) fun _ =>
       (trivial : IsTotalQueryBound (pure _) 0)
 
@@ -222,8 +130,8 @@ theorem completeFromStart_isTotalQueryBound (schedule : StaticProtocol)
   rw [Nat.add_assoc]
   refine isTotalQueryBound_bind (isTotalQueryBound_liftComp (start_isTotalQueryBound stmt))
     fun _ => isTotalQueryBound_bind (isTotalQueryBound_liftComp
-      ((absorb_isTotalQueryBound_rateBlocks _ salt.toList).mono
-        (le_of_eq (by rw [Vector.length_toList])))) fun _ =>
+      ((DuplexSponge.absorb_isTotalQueryBound_blocks _ salt.toList).mono
+        (le_of_eq (by simp only [Vector.length_toList, Lookahead.numBlocks])))) fun _ =>
     isTotalQueryBound_liftComp (completeSponge_isTotalQueryBound sc path _)
 
 omit [SpongeUnit U] in
@@ -271,8 +179,8 @@ private theorem isQueryBoundP_liftAmbientHybrid {codec : Codec protocol U} {α :
 `Q + verifierQueryCount` sponge queries in the hybrid interface. -/
 theorem isQueryBoundP_liftPublic_dsfsSoundnessCore (schedule : StaticProtocol)
     (sc : StaticCodec U schedule)
-    {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    {ProverOut : Transcript (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ schedule.toProtocol)) ProverOut) {Q : Nat}
     (hQ : adv.nargProgram.IsQueryBoundP (publicQueryCounts (ι := ι) (StmtIn := StmtIn)

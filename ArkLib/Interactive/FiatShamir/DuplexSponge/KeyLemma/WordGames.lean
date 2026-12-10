@@ -39,7 +39,7 @@ namespace KeyLemma
 
 local notation "Keyed" => keyedChallengeSpec StmtIn (saltedProtocol U δ protocol)
 local notation "PublicLog" => QueryLog (ambient + Keyed)
-variable {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) → Type}
+variable {ProverOut : Transcript (Protocol.narg (Proof U δ protocol)) → Type}
 
 local notation "ProverResult" =>
   (StmtIn × (proof : Proof U δ protocol) × ProverOut (Sigma.mk proof ()))
@@ -55,16 +55,16 @@ def proverWordPhase (codec : Codec protocol U) [Codec.MessageParser codec]
 
 /-- Resume the same partial wrapper. A prover abort halts the game. A verifier-side
 abort rejects while keeping the preceding public query log. -/
-def verifierWordPhase (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+def verifierWordPhase (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (codec : Codec protocol U) [Codec.MessageParser codec] (x : ProverPhase) :
     OracleComp (Src codec) (Option StmtOut) :=
   match x with
   | none => pure none
   | some (p, state) =>
-    let tr : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) :=
+    let tr : Transcript (Protocol.narg (Proof U δ protocol)) :=
       ⟨p.2.1, ()⟩
     let runVerifier := liftComp
-      (((Verifier.duplexSpongeFiatShamir V codec δ).decide p.1 tr.path (toPlainView _ tr)).run)
+      (((Verifier.duplexSpongeFiatShamir V codec δ).verify p.1 tr).run)
       PublicGame
     (·.bind Prod.fst) <$> ((simulateQ (D2SQuery.partialHandler codec) runVerifier).run state).run
 
@@ -76,7 +76,7 @@ def outputOfLoggedPhases (p : ProverPhase × PublicLog)
 /-- Run the logged wrapper against a cached word sampler. Uniform words instantiate Hyb₁;
 uniform decoded replies with memoized preimages instantiate Hyb₂. -/
 def wordHybrid (world : StatefulOracle unifSpec ambient)
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (codec : Codec protocol U) [Codec.MessageParser codec]
     (sampler : QueryImpl (Words codec) ProbComp)
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
@@ -90,7 +90,7 @@ def wordHybrid (world : StatefulOracle unifSpec ambient)
 /-- The source program of the word hybrids. Each phase logs its actual word queries;
 the observation discards private coins and records the corresponding salted replies. -/
 def wordHybridProgram
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (codec : Codec protocol U) [Codec.MessageParser codec]
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ protocol)) ProverOut) :
@@ -102,7 +102,7 @@ def wordHybridProgram
 
 /-- The two phases of the word game run as one source program, with a shared cache. -/
 theorem wordHybrid_eq_nativeWordGameThen (world : StatefulOracle unifSpec ambient)
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (codec : Codec protocol U) [Codec.MessageParser codec]
     (sampler : QueryImpl (Words codec) ProbComp)
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
@@ -116,7 +116,7 @@ theorem wordHybrid_eq_nativeWordGameThen (world : StatefulOracle unifSpec ambien
 
 /-- The partial wrapper programs from uniformly sampled encoded words. -/
 def hyb1 (world : StatefulOracle unifSpec ambient)
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (codec : Codec protocol U) [Codec.MessageParser codec]
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ protocol)) ProverOut) :
@@ -131,7 +131,7 @@ variable [Fintype U]
 
 /-- The partial wrapper, responding via uniform decoded replies and memoized preimages. -/
 noncomputable def hyb2 (world : StatefulOracle unifSpec ambient)
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (codec : Codec protocol U) [Codec.MessageParser codec]
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ protocol)) ProverOut) :
@@ -141,7 +141,7 @@ noncomputable def hyb2 (world : StatefulOracle unifSpec ambient)
 /-- The same partial wrapper now queries the salted canonical oracle. The verifier still uses
 the duplex-sponge completion and the same codec memo as the prover. -/
 noncomputable def hyb3 (world : StatefulOracle unifSpec ambient)
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (codec : Codec protocol U) [Codec.MessageParser codec]
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ protocol)) ProverOut) :
@@ -155,7 +155,7 @@ noncomputable def hyb3 (world : StatefulOracle unifSpec ambient)
 /-- **[CO25, Claim 5.23]** Reindexing the word oracle preserves the joint observation of the
 two phases, including abort, proof, verdict, and ordered logs. -/
 theorem hyb2_hyb3_evalDistEq (world : StatefulOracle unifSpec ambient)
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (codec : Codec protocol U) [Codec.MessageParser codec]
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ protocol)) ProverOut) :

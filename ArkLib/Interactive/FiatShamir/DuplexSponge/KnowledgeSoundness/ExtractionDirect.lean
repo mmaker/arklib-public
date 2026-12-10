@@ -30,7 +30,7 @@ same holds after the direct verifier.
 
 namespace Interactive.DuplexSponge
 
-open OracleComp OracleSpec Oracle Interaction PFunctor FreeM Interaction.TwoParty.Lens
+open OracleComp OracleSpec Interaction PFunctor FreeM Interaction.TwoParty.Lens
 
 variable {ι StmtIn StmtOut U : Type} {ambient : OracleSpec ι} [SpongeUnit U] [SpongeSize U]
   {δ : Nat}
@@ -226,13 +226,13 @@ private theorem simulateQ_toPartialImpl_wordViewProgram {protocol : Protocol}
     (stmt : StmtIn) (proof : Proof U δ protocol)
     (cache : (challengeWordSpec StmtIn U δ codec).QueryCache) :
     simulateQ cache.toPartialImpl (wordViewProgram codec stmt proof) =
-      unsaltedView proof <$> (PlainView.prepend (a := .message (Vector U δ))
+      unsaltedView proof <$> (TranscriptAt.prepend (a := .message (Vector U δ))
         (rest := fun _ => protocol) proof.1 <$>
           completeWith protocol proof.2 (fun q => (cache (stmt, proof.1, q)).map Prod.fst)) := by
   symm
   rw [wordViewProgram, simulateQ_map, ← QueryImpl.simulateQ_compose, complete,
     simulateQ_completeWith]
-  change _ = unsaltedView proof <$> (PlainView.prepend (a := .message (Vector U δ))
+  change _ = unsaltedView proof <$> (TranscriptAt.prepend (a := .message (Vector U δ))
     (rest := fun _ => protocol) proof.1 <$> completeWith protocol proof.2 _)
   congr 3
   funext q
@@ -269,7 +269,7 @@ private theorem wordViewRun_cache_keys (sc : StaticCodec U schedule)
       ProbComp)
     (stmt : StmtIn) (proof : Proof U δ schedule.toProtocol)
     (cache : (challengeWordSpec StmtIn U δ (StaticCodec.toCodec schedule sc)).QueryCache)
-    {r : PlainView schedule.toProtocol proof.2 ×
+    {r : TranscriptAt plainRoles schedule.toProtocol proof.2 ×
       (challengeWordSpec StmtIn U δ (StaticCodec.toCodec schedule sc)).QueryCache}
     (hr : r ∈ support ((simulateQ sampler.withCaching
       (wordViewProgram (StaticCodec.toCodec schedule sc) stmt proof)).run cache)) :
@@ -324,7 +324,7 @@ private theorem spongeRun_cache_keys (sc : StaticCodec U schedule)
     (w : WordState StmtIn U δ (StaticCodec.toCodec schedule sc))
     (hw : WordInvariant (StaticCodec.toCodec schedule sc) w)
     (hm : CacheMatches (StaticCodec.toCodec schedule sc) w)
-    {r : PlainView schedule.toProtocol proof.2 ×
+    {r : TranscriptAt plainRoles schedule.toProtocol proof.2 ×
       WordState StmtIn U δ (StaticCodec.toCodec schedule sc)}
     (hr : r ∈ support ((simulateQ (simulatorWith (StaticCodec.toCodec schedule sc)
       (challengeWordSource (StaticCodec.toCodec schedule sc) sampler.withCaching))
@@ -410,7 +410,7 @@ private theorem prEvent_spongeRun_le_wordViewRun (sc : StaticCodec U schedule)
     (w : WordState StmtIn U δ (StaticCodec.toCodec schedule sc))
     (hw : WordInvariant (StaticCodec.toCodec schedule sc) w)
     (hm : CacheMatches (StaticCodec.toCodec schedule sc) w) {γ : Type}
-    (G : PlainView schedule.toProtocol proof.2 →
+    (G : TranscriptAt plainRoles schedule.toProtocol proof.2 →
       (challengeWordSpec StmtIn U δ (StaticCodec.toCodec schedule sc)).QueryCache → ProbComp γ)
     (event : γ → Prop) :
     prEvent ((simulateQ (simulatorWith (StaticCodec.toCodec schedule sc)
@@ -426,7 +426,7 @@ private theorem prEvent_spongeRun_le_wordViewRun (sc : StaticCodec U schedule)
         (schedule.pathNodes proof.2).map fun node => (stmt, proof.1, node) := ⟨_, rfl⟩
   obtain ⟨client, hclientDef⟩ : ∃ client : OracleComp
       (challengeWordSpec StmtIn U δ (StaticCodec.toCodec schedule sc))
-      (PlainView schedule.toProtocol proof.2 ×
+      (TranscriptAt plainRoles schedule.toProtocol proof.2 ×
         (challengeWordSpec StmtIn U δ (StaticCodec.toCodec schedule sc)).QueryCache),
       client = (do
         let v ← wordViewProgram (StaticCodec.toCodec schedule sc) stmt proof
@@ -550,16 +550,16 @@ of the DSFS verifier on a collision-free final table is bounded by the event of 
 theorem prEvent_wordGameThen_le_direct {StmtOut : Type}
     [DecidableEq (ChallengeNode plainRoles (saltedProtocol U δ schedule.toProtocol))]
     [∀ q, SampleableType (challengeSpec plainRoles (saltedProtocol U δ schedule.toProtocol) q)]
-    {ProverOut WitOut : Transcript plainRoles (Protocol.narg (Proof U δ schedule.toProtocol)) →
+    {ProverOut WitOut : Transcript (Protocol.narg (Proof U δ schedule.toProtocol)) →
       Type}
-    {WitIn : StmtIn → Type} {outputRelation : PromiseRelation StmtOut}
+    {WitIn DecodedWit : Type}
     (D : StmtIn → Extractor.OutputDecoder (roles := plainRoles)
       (protocol := Protocol.narg (Proof U δ schedule.toProtocol)) (ProverOut := ProverOut)
-      (WitOut := WitOut) (fun path => PromiseRelation.const outputRelation
-        (Proof U δ schedule.toProtocol) (Protocol.narg.pathEquiv path)))
+      (WitOut := WitOut) StmtOut DecodedWit)
     (E : Extractor.StraightLine
       (ambient + keyedChallengeSpec StmtIn (saltedProtocol U δ schedule.toProtocol))
-      (Protocol.narg (Path (saltedProtocol U δ schedule.toProtocol))) WitIn (saltedFamily WitOut))
+      (Protocol.narg (Path (saltedProtocol U δ schedule.toProtocol))) StmtIn WitIn
+        (saltedFamily WitOut))
     (sc : StaticCodec U schedule)
     [Codec.MessageParser (StaticCodec.toCodec schedule sc)] (haligned : sc.ChallengesAligned)
     (hpos : ∀ node, 0 < (StaticCodec.toCodec schedule sc).challengeSize node)
@@ -568,11 +568,11 @@ theorem prEvent_wordGameThen_le_direct {StmtOut : Type}
       ProbComp)
     (hsampler : ∀ key, ∀ v ∈ support (sampler key),
       (StaticCodec.toCodec schedule sc).decode key.2.2 v.2 = v.1)
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ schedule.toProtocol)) ProverOut)
-    (event : ((stmt : StmtIn) ×
-        DuplexSpongeOutcome (δ := δ) StmtOut ProverOut × Option (WitIn stmt)) →
+    (event : (StmtIn ×
+        DuplexSpongeOutcome (δ := δ) StmtOut ProverOut × Option WitIn) →
       Prop) :
     Pr{let z ← (wordGameThen (StaticCodec.toCodec schedule sc) world sampler
         (spongeLoggedPrefix V (StaticCodec.toCodec schedule sc) adv)
@@ -609,7 +609,7 @@ theorem prEvent_wordGameThen_le_direct {StmtOut : Type}
     bind_map_left, simulateQ_pure, StateT.run_pure, LawfulMonad.pure_bind]
   have key := prEvent_spongeRun_le_wordViewRun sc haligned hpos world y.2.1 sampler hsampler
     y.1.1.1 y.1.1.2.fst y.2.2 hinv hm (fun v c =>
-      (simulateQ world.impl (V.decide y.1.1.1 y.1.1.2.fst.2 v).run.withQueryLog).run y.2.1 >>=
+      (simulateQ world.impl (V.verify y.1.1.1 v.1).run.withQueryLog).run y.2.1 >>=
         fun d => (simulateQ (unifSpec.passthrough + world.impl)
           (dsfsExtractionTail (StaticCodec.toCodec schedule sc) D E ((y.1.1, y.1.2), d.1) c)).run'
             d.2) event
@@ -631,7 +631,8 @@ local notation "Key" p => StmtIn × Vector U δ × ChallengeNode plainRoles p
 /-- Read the direct verifier's view and the words at the requested keys. -/
 def wordViewAndCacheProgram (codec : Codec protocol U) (stmt : StmtIn)
     (proof : Proof U δ protocol) (keys : List (Key protocol)) :
-    OracleComp (Words codec) (PlainView protocol proof.2 × (Words codec).QueryCache) := do
+    OracleComp (Words codec)
+      (TranscriptAt plainRoles protocol proof.2 × (Words codec).QueryCache) := do
   let view ← wordViewProgram codec stmt proof
   let cache ← readWords codec keys
   pure (view, cache)
@@ -657,7 +658,7 @@ omit [SpongeUnit U] [SpongeSize U] in
 theorem run_wordViewProgram_of_cached (codec : Codec protocol U)
     (sampler : QueryImpl (Words codec) ProbComp) (stmt : StmtIn)
     (proof : Proof U δ protocol) (cache : (Words codec).QueryCache)
-    (view : PlainView protocol proof.2)
+    (view : TranscriptAt plainRoles protocol proof.2)
     (hview : completeWith protocol proof.2
       (fun q => (cache (stmt, proof.1, q)).map Prod.fst) = some view) :
     (simulateQ sampler.withCaching (wordViewProgram codec stmt proof)).run cache =
@@ -672,7 +673,7 @@ view and its domain is precisely the given keys. -/
 theorem run_wordViewAndCacheProgram_of_cached (codec : Codec protocol U)
     (sampler : QueryImpl (Words codec) ProbComp) (stmt : StmtIn)
     (proof : Proof U δ protocol) (keys : List (Key protocol)) (cache : (Words codec).QueryCache)
-    (view : PlainView protocol proof.2)
+    (view : TranscriptAt plainRoles protocol proof.2)
     (hview : completeWith protocol proof.2
       (fun q => (cache (stmt, proof.1, q)).map Prod.fst) = some view)
     (hkeys : ∀ k, (cache k).isSome ↔ k ∈ keys) :

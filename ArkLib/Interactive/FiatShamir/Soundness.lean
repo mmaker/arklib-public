@@ -7,7 +7,6 @@ module
 
 public import ArkLib.Interactive.FiatShamir.Compiler
 public import ArkLib.Interactive.NonInteractive.Logged
-public import ArkLib.Interactive.NonInteractive.SoundnessProgram
 public import ArkLib.Interactive.Security.StateRestoration.OfRoundByRound
 
 /-!

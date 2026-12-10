@@ -111,18 +111,18 @@ def wordChallenge (codec : Codec protocol U)
 
 /-- The DSFS transcript sending the proof of a salted path. -/
 def proofTranscript
-    (tr : Transcript plainRoles (Protocol.narg (Path (saltedProtocol U δ protocol)))) :
-    Transcript plainRoles (Protocol.narg (Proof U δ protocol)) :=
+    (tr : Transcript (Protocol.narg (Path (saltedProtocol U δ protocol)))) :
+    Transcript (Protocol.narg (Proof U δ protocol)) :=
   ⟨(tr.1.1, tr.1.2), ()⟩
 
 /-- The salted Fiat–Shamir transcript sending the salted path of a DSFS proof. -/
-def saltedTranscript (tr : Transcript plainRoles (Protocol.narg (Proof U δ protocol))) :
-    Transcript plainRoles (Protocol.narg (Path (saltedProtocol U δ protocol))) :=
+def saltedTranscript (tr : Transcript (Protocol.narg (Proof U δ protocol))) :
+    Transcript (Protocol.narg (Path (saltedProtocol U δ protocol))) :=
   ⟨saltedPath tr.1, ()⟩
 
 /-- A family over DSFS transcripts, read on salted Fiat–Shamir transcripts. -/
-abbrev saltedFamily (F : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) → Type) :
-    Transcript plainRoles (Protocol.narg (Path (saltedProtocol U δ protocol))) → Type :=
+abbrev saltedFamily (F : Transcript (Protocol.narg (Proof U δ protocol)) → Type) :
+    Transcript (Protocol.narg (Path (saltedProtocol U δ protocol))) → Type :=
   fun tr => F (proofTranscript tr)
 
 /-! ## The concrete D2S adversary -/
@@ -154,7 +154,7 @@ noncomputable def d2sProgram (codec : Codec protocol U) [Codec.MessageParser cod
 /-- The concrete D2S adaptive prover, including the original adversary output. Its chooser
 runs `D2SAlgo`; after an abort, private random replies let that same adversary finish. -/
 noncomputable def d2sProver
-    {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) → Type}
+    {ProverOut : Transcript (Protocol.narg (Proof U δ protocol)) → Type}
     (codec : Codec protocol U) [Codec.MessageParser codec]
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ protocol)) ProverOut) :
@@ -193,7 +193,7 @@ theorem d2sProgram_isQueryBound (codec : Codec protocol U) [Codec.MessageParser 
 
 /-- Packaging the D2S program as an adaptive prover preserves its query budget. -/
 theorem d2sProver_isQueryBound
-    {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) → Type}
+    {ProverOut : Transcript (Protocol.narg (Proof U δ protocol)) → Type}
     (codec : Codec protocol U) [Codec.MessageParser codec]
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ protocol)) ProverOut) {Q : Nat}
@@ -380,7 +380,7 @@ noncomputable def translatedImpl (codec : Codec protocol U) [Codec.MessageParser
 against its own simulator and sends the DSFS proof `(salt, path)` as a salted path. It is
 noncomputable because of classical key equality and finite decoder-fiber enumeration. Key recovery
 runs BackTrack and the supplied message parser. -/
-noncomputable def translatedProver {ProverOut : Transcript plainRoles
+noncomputable def translatedProver {ProverOut : Transcript
       (Protocol.narg (Proof U δ protocol)) → Type}
     (codec : Codec protocol U) [Codec.MessageParser codec]
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
@@ -440,7 +440,7 @@ theorem isQueryBoundP_translatedImpl (codec : Codec protocol U) [Codec.MessagePa
 /-- The translated prover makes at most as many keyed queries as the DSFS adversary makes sponge
 queries. -/
 theorem translatedProver_isQueryBound
-    {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) → Type}
+    {ProverOut : Transcript (Protocol.narg (Proof U δ protocol)) → Type}
     (codec : Codec protocol U) [Codec.MessageParser codec]
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ protocol)) ProverOut) {Q : ℕ}
@@ -843,7 +843,7 @@ omit [DecidableEq (ChallengeNode plainRoles (saltedProtocol U δ protocol))]
 /-- The translated prover's program: the adversary run through the translated handler, sending
 the salted path of its proof. -/
 private theorem translatedProver_nargProgram
-    {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) → Type}
+    {ProverOut : Transcript (Protocol.narg (Proof U δ protocol)) → Type}
     (codec : Codec protocol U) [Codec.MessageParser codec]
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ protocol)) ProverOut) :
@@ -856,8 +856,8 @@ private theorem translatedProver_nargProgram
 verifier, has the soundness outcome of the salted Fiat–Shamir game against the translated
 prover. -/
 theorem playWordGame_challenge_eq_fiatShamir {StmtOut : Type}
-    {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) → Type}
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    {ProverOut : Transcript (Protocol.narg (Proof U δ protocol)) → Type}
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (codec : Codec protocol U) [Codec.MessageParser codec]
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ protocol)) ProverOut) :

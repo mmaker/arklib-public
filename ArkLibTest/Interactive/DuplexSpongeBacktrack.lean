@@ -8,6 +8,7 @@ import ArkLib.Interactive.FiatShamir.DuplexSponge.KeyLemma.WordGames
 import ArkLib.Interactive.FiatShamir.DuplexSponge.KnowledgeSoundness.Extractor
 import ArkLib.Security.DuplexSponge.Lookahead
 import ArkLib.Security.DuplexSponge.RateOnlyCache
+import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.StaticProtocol
 
 /-! Concrete trace recovery with a partial salt block, malformed inputs, duplicate entries,
 inverse-query decoys and a verifier message spanning several rate blocks. -/
@@ -24,9 +25,9 @@ private instance : SpongeSize UInt8 where
 
 private abbrev Message := Vector UInt8 2
 private abbrev Reply := Vector UInt8 5
-private def protocol : Protocol := .message Message fun _ => .challenge Reply .done
+private def schedule : StaticProtocol := .message Message (.challenge Reply .done)
 
-private def codec : Codec protocol UInt8 where
+private def codec : Codec schedule.toProtocol UInt8 where
   messageSize _ := 2
   challengeSize _ := 5
   encode := fun ⟨node, h⟩ v =>
@@ -63,7 +64,7 @@ private instance : Codec.MessageParser codec where
     · contradiction
     · nomatch node
 
-private def key (block : Nat) : SqueezeKey UInt8 UInt8 1 protocol :=
+private def key (block : Nat) : SqueezeKey UInt8 UInt8 1 schedule.toProtocol :=
   ⟨9, #v[7], ⟨.inr ⟨#v[11, 12], .inl ()⟩, rfl⟩, block⟩
 
 -- The first salt byte and first message byte share a rate block. The second message byte
@@ -189,7 +190,7 @@ run_cmd do
 /-! The complete trace transform retains source tags and ambient replies. Repeated first-squeeze
 queries emit repeated FS entries, but LookAhead's missing suffix is sampled only once. -/
 
-private def messageOfNode (node : ChallengeNode plainRoles protocol) : Message :=
+private def messageOfNode (node : ChallengeNode plainRoles schedule.toProtocol) : Message :=
   match node with
   | ⟨.inl _, h⟩ => nomatch h
   | ⟨.inr ⟨message, .inl _⟩, _⟩ => message
@@ -205,7 +206,7 @@ private theorem messageOfNode_injective : Function.Injective messageOfNode := by
     · nomatch b
   · nomatch a
 
-private instance : DecidableEq (ChallengeNode plainRoles protocol) := fun a b =>
+private instance : DecidableEq (ChallengeNode plainRoles schedule.toProtocol) := fun a b =>
   if h : messageOfNode a = messageOfNode b then isTrue (messageOfNode_injective h)
   else isFalse fun hab => h (congrArg messageOfNode hab)
 
@@ -221,8 +222,8 @@ private def taggedTrace :
    (true, ⟨.inr (.inr (.inl #v[12, 22, 30])), #v[41, 42, 50]⟩),
    (true, ⟨.inl (), (23 : Nat)⟩)]
 
-private def wordOfReply (node : ChallengeNode plainRoles protocol)
-    (reply : Move plainRoles (node.val.position protocol)) : List UInt8 :=
+private def wordOfReply (node : ChallengeNode plainRoles schedule.toProtocol)
+    (reply : Move plainRoles (node.val.position schedule.toProtocol)) : List UInt8 :=
   match node with
   | ⟨.inl _, h⟩ => nomatch h
   | ⟨.inr ⟨_, .inl _⟩, _⟩ => reply.toList
@@ -300,7 +301,7 @@ private abbrev Extracted := Nat × Nat × Reply × Bool × Nat
 
 private def sourceExtractor :
     Extractor.StraightLine (Ambient + keyedChallengeSpec UInt8 Salted)
-      (Protocol.narg (Path Salted)) (fun _ : UInt8 => Extracted) (fun _ => Unit) :=
+      (Protocol.narg (Path Salted)) UInt8 Extracted (fun _ => Unit) :=
   fun _ _ _ proveLog verifyLog => do
     let cached : Reply ← query (spec := unifSpec + (Ambient + keyedChallengeSpec UInt8 Salted))
       (.inr (.inr (9, saltedNode #v[7] (key 0).node)))
@@ -323,7 +324,7 @@ private def extractorWorld :
   | .inr (.inr (.inr (.inr _))) => fun count => (#v[0, 0, 0], (count.1, count.2 + 1))
 
 run_cmd do
-  let tr : Transcript plainRoles (Protocol.narg (DuplexSponge.Proof UInt8 1 schedule.toProtocol)) :=
+  let tr : Transcript (Protocol.narg (DuplexSponge.Proof UInt8 1 schedule.toProtocol)) :=
     ⟨(#v[7], ⟨#v[11, 12], (), ()⟩), ()⟩
   let proveLog := taggedTrace.filterMap fun (tag, entry) => if tag then none else some entry
   let verifyLog := taggedTrace.filterMap fun (tag, entry) => if tag then some entry else none
@@ -357,8 +358,8 @@ private def hybridAdversary (abortProver : Bool) :
     pure ⟨(#v[7], ⟨#v[11, 12], (), ()⟩), pure 37⟩
 
 private def rejectingVerifier :
-    Verifier Ambient schedule.toProtocol UInt8 (fun _ => Unit) where
-  decide _ _ _ := OptionT.mk do
+    Verifier Ambient schedule.toProtocol UInt8 Unit where
+  verify _ _ := OptionT.mk do
     let _ ← query (spec := Ambient) ()
     let _ ← query (spec := Ambient) ()
     pure none

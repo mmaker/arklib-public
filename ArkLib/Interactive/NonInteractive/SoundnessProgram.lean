@@ -19,20 +19,9 @@ compare projected runs of verifiers with different proof types and oracle interf
 
 @[expose] public section
 
-namespace Interactive
-
-/-- A conjunction of discrete events on two factors is measurable in their product space. -/
-theorem measurable_productEvent {A B : Type} [MeasurableSpace A] [DiscreteMeasurableSpace A]
-    [MeasurableSpace B] [DiscreteMeasurableSpace B] (p : A → Prop) (q : B → Prop) :
-    MeasurableSet {z : A × B | p z.1 ∧ q z.2} :=
-  (measurable_fst (MeasurableSet.of_discrete (s := {a | p a}))).inter
-    (measurable_snd (MeasurableSet.of_discrete (s := {b | q b})))
-
-end Interactive
-
 namespace Interactive.NARG
 
-open PFunctor FreeM Interaction.TwoParty.Lens OracleComp OracleSpec
+open PFunctor FreeM Interaction.TwoParty.Lens OracleComp OracleSpec MeasureTheory
 open scoped ENNReal
 
 variable {ι StmtIn ProofType StmtOut : Type} {ambient : OracleSpec ι}
@@ -44,21 +33,20 @@ def soundnessOutcome
     Option (StmtIn × StmtOut) :=
   z.2.2.2.map (z.1, ·)
 
-/-- False acceptance: an admissible statement outside the language with an accepted output statement
+/-- False acceptance: a statement outside the input language with an accepted output statement
 in the output language. -/
-def soundnessFailure (inputRelation : PromiseRelation StmtIn)
-    (outputRelation : PromiseRelation StmtOut) : Option (StmtIn × StmtOut) → Prop
+def soundnessFailure (inputLanguage : Set StmtIn)
+    (outputLanguage : Set StmtOut) : Option (StmtIn × StmtOut) → Prop
   | none => False
-  | some (stmt, out) => inputRelation.admissible stmt ∧
-      ¬ inputRelation.language stmt ∧ outputRelation.language out
+  | some (stmt, out) => stmt ∉ inputLanguage ∧ out ∈ outputLanguage
 
 /-- The projected failure event agrees with the soundness event of the full run. -/
-private theorem soundnessFailure_soundnessOutcome (inputRelation : PromiseRelation StmtIn)
-    (outputRelation : PromiseRelation StmtOut)
-    (z : StmtIn × Outcome plainRoles (Protocol.narg ProofType) ProverOut (fun _ => StmtOut)) :
-    soundnessFailure inputRelation outputRelation (soundnessOutcome z) ↔
-      inputRelation.admissible z.1 ∧ ¬ inputRelation.language z.1 ∧
-        ∃ t, z.2.2.2 = some t ∧ outputRelation.language t := by
+private theorem soundnessFailure_soundnessOutcome (inputLanguage : Set StmtIn)
+    (outputLanguage : Set StmtOut)
+    (z : StmtIn × Outcome plainRoles (Protocol.narg ProofType) ProverOut StmtOut) :
+    soundnessFailure inputLanguage outputLanguage (soundnessOutcome z) ↔
+      z.1 ∉ inputLanguage ∧
+        ∃ t, z.2.2.2 = some t ∧ t ∈ outputLanguage := by
   cases h : z.2.2.2 with
   | none => simp [soundnessOutcome, soundnessFailure, h]
   | some t => simp [soundnessOutcome, soundnessFailure, h]
@@ -73,7 +61,7 @@ def Verifier.soundnessProgram (V : Verifier ambient StmtIn ProofType StmtOut)
 
 /-- An event of the projected run is the same event of the full run outcome. -/
 private theorem Verifier.prEvent_soundnessProgram
-    (V : Verifier ambient StmtIn ProofType (fun _ => StmtOut))
+    (V : Verifier ambient StmtIn ProofType StmtOut)
     (world : StatefulOracle unifSpec ambient)
     (adv : AdaptiveProver ambient StmtIn (Protocol.narg ProofType) ProverOut)
     (event : Option (StmtIn × StmtOut) → Prop) :
@@ -85,38 +73,24 @@ private theorem Verifier.prEvent_soundnessProgram
 /-- The mass of the soundness event of `Verifier.soundness` is the probability of
 `soundnessFailure` in the projected run. -/
 theorem Verifier.soundnessProgram_failureMass
-    (V : Verifier ambient StmtIn ProofType (fun _ => StmtOut))
+    (V : Verifier ambient StmtIn ProofType StmtOut)
     (world : StatefulOracle unifSpec ambient)
     (adv : AdaptiveProver ambient StmtIn (Protocol.narg ProofType) ProverOut)
-    (inputRelation : PromiseRelation StmtIn) (outputRelation : PromiseRelation StmtOut) :
-    letI : MeasurableSpace StmtIn := ⊤
-    letI : MeasurableSpace (Outcome plainRoles (Protocol.narg ProofType) ProverOut
-      (fun _ => StmtOut)) := ⊤
+    (inputLanguage : Set StmtIn) (outputLanguage : Set StmtOut) :
+    letI : MeasurableSpace (StmtIn × Outcome plainRoles (Protocol.narg ProofType) ProverOut
+      StmtOut) := ⊤
     𝒟[(world.prod (.fresh _)).experiment (V.adaptiveRun adv)]
-      {z | inputRelation.admissible z.1 ∧ ¬ inputRelation.language z.1 ∧
-        ∃ t, z.2.2.2 = some t ∧ outputRelation.language t} =
+      {z | z.1 ∉ inputLanguage ∧ ∃ t, z.2.2.2 = some t ∧ t ∈ outputLanguage} =
       Pr{let z ← V.soundnessProgram world adv}[
-        soundnessFailure inputRelation outputRelation z] := by
-  let : MeasurableSpace StmtIn := ⊤
-  let : MeasurableSpace (Outcome plainRoles (Protocol.narg ProofType) ProverOut
-    (fun _ => StmtOut)) := ⊤
-  have hm : MeasurableSet {z : StmtIn × Outcome plainRoles (Protocol.narg ProofType)
-      ProverOut (fun _ => StmtOut) |
-        inputRelation.admissible z.1 ∧ ¬ inputRelation.language z.1 ∧
-          ∃ t, z.2.2.2 = some t ∧ outputRelation.language t} := by
-    simpa only [and_assoc] using measurable_productEvent
-      (fun s : StmtIn => inputRelation.admissible s ∧ ¬ inputRelation.language s)
-      (fun o : Outcome plainRoles (Protocol.narg ProofType) ProverOut
-        (fun _ => StmtOut) => ∃ t, o.2.2 = some t ∧ outputRelation.language t)
-  rw [← prEvent_eq_evalDist _ _ (measurableSet_setOfPred.mp hm)]
-  rw [V.prEvent_soundnessProgram world adv]
-  have he : (fun z : StmtIn × Outcome plainRoles (Protocol.narg ProofType)
-      ProverOut (fun _ => StmtOut) =>
-        inputRelation.admissible z.1 ∧ ¬ inputRelation.language z.1 ∧
-          ∃ t, z.2.2.2 = some t ∧ outputRelation.language t) =
-      (fun z => soundnessFailure inputRelation outputRelation (soundnessOutcome z)) := by
+        soundnessFailure inputLanguage outputLanguage z] := by
+  let : MeasurableSpace (StmtIn × Outcome plainRoles (Protocol.narg ProofType) ProverOut
+    StmtOut) := ⊤
+  rw [← prEvent_eq_evalDist_of_discrete, V.prEvent_soundnessProgram world adv]
+  have h : (fun z : StmtIn × Outcome plainRoles (Protocol.narg ProofType) ProverOut StmtOut =>
+      z.1 ∉ inputLanguage ∧ ∃ t, z.2.2.2 = some t ∧ t ∈ outputLanguage) =
+      (fun z => soundnessFailure inputLanguage outputLanguage (soundnessOutcome z)) := by
     funext z
-    exact propext (soundnessFailure_soundnessOutcome inputRelation outputRelation z).symm
-  rw [he]
+    exact propext (soundnessFailure_soundnessOutcome inputLanguage outputLanguage z).symm
+  rw [h]
 
 end Interactive.NARG

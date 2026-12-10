@@ -26,7 +26,7 @@ presampling allows the sponge reconstruction to be dropped.
 
 namespace Interactive.DuplexSponge
 
-open OracleComp OracleSpec Oracle Interaction PFunctor FreeM D2SQuery MeasureTheory
+open OracleComp OracleSpec Interaction PFunctor FreeM D2SQuery MeasureTheory
 open Interaction.TwoParty.Lens
 open scoped ENNReal
 
@@ -38,15 +38,16 @@ local notation "Word" c => challengeWordSpec StmtIn U δ c
 
 private abbrev SoundnessView (StmtIn U : Type) [SpongeUnit U] [SpongeSize U]
     (δ : Nat) (protocol : Protocol) :=
-  Σ input : StmtIn × Proof U δ protocol, PlainView protocol input.2.2 × CanonicalDuplexSponge U
+  Σ input : StmtIn × Proof U δ protocol,
+    TranscriptAt plainRoles protocol input.2.2 × CanonicalDuplexSponge U
 
 private def soundnessView (codec : Codec protocol U) (stmt : StmtIn) (proof : Proof U δ protocol) :
     OracleComp (duplexSpongeOracle StmtIn U)
-      (PlainView protocol proof.2 × CanonicalDuplexSponge U) :=
+      (TranscriptAt plainRoles protocol proof.2 × CanonicalDuplexSponge U) :=
   simulateQ forwardSpongeToFull (completeFromStart protocol codec stmt proof.1 proof.2)
 
 private def soundnessPrefix (codec : Codec protocol U)
-    {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) → Type}
+    {ProverOut : Transcript (Protocol.narg (Proof U δ protocol)) → Type}
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ protocol)) ProverOut) :
     OracleComp Public (SoundnessView StmtIn U δ protocol) := do
@@ -55,15 +56,15 @@ private def soundnessPrefix (codec : Codec protocol U)
   pure ⟨(stmt, proof), run⟩
 
 private def soundnessDecision
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
-    (stmt : StmtIn) (proof : Proof U δ protocol) (view : PlainView protocol proof.2) :
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
+    (stmt : StmtIn) (proof : Proof U δ protocol) (view : TranscriptAt plainRoles protocol proof.2) :
     OracleComp ambient (Option (StmtIn × StmtOut)) :=
-  Option.map (stmt, ·) <$> (V.decide stmt proof.2 view).run
+  Option.map (stmt, ·) <$> (V.verify stmt view.1).run
 
 private theorem dsfsSoundnessCore_eq_prefix
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (codec : Codec protocol U)
-    {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) → Type}
+    {ProverOut : Transcript (Protocol.narg (Proof U δ protocol)) → Type}
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ protocol)) ProverOut) :
     dsfsSoundnessCore V codec adv =
@@ -73,16 +74,16 @@ private theorem dsfsSoundnessCore_eq_prefix
   simp only [bind_assoc, LawfulMonad.pure_bind]
   apply bind_congr
   rintro ⟨stmt, proof, out⟩
-  rw [duplexSpongeFiatShamir_decide_run_eq_completeFromStart, liftComp_bind, bind_assoc]
+  rw [duplexSpongeFiatShamir_verify_run_eq_completeFromStart, liftComp_bind, bind_assoc]
   have hS := liftComp_liftComp (spec₁ := duplexSpongeOracle StmtIn U)
     (spec₂ := ambient + duplexSpongeOracle StmtIn U) (spec₃ := Public)
     (i₁₂ := inferInstance) (i₂₃ := inferInstance) (i₁₃ := inferInstance)
     (fun _ => rfl) (soundnessView codec stmt proof)
-  have hA (v : PlainView protocol proof.2) :=
+  have hA (v : TranscriptAt plainRoles protocol proof.2) :=
     liftComp_liftComp (spec₁ := ambient)
       (spec₂ := ambient + duplexSpongeOracle StmtIn U) (spec₃ := Public)
       (i₁₂ := inferInstance) (i₂₃ := inferInstance) (i₁₃ := inferInstance)
-      (fun _ => rfl) ((V.decide stmt proof.2 v).run)
+      (fun _ => rfl) ((V.verify stmt v.1).run)
   change ((liftComp (liftComp (soundnessView codec stmt proof)
     (ambient + duplexSpongeOracle StmtIn U)) Public) >>= _) = _
   rw [hS]
@@ -95,7 +96,7 @@ variable [DecidableEq StmtIn] [DecidableEq U] [∀ n, SampleableType (Vector U n
 
 private theorem soundnessPrefix_replay {σ : Type} (codec : Codec protocol U)
     [Codec.MessageParser codec]
-    {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) → Type}
+    {ProverOut : Transcript (Protocol.narg (Proof U δ protocol)) → Type}
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ protocol)) ProverOut)
     (ambientImpl : QueryImpl ambient (StateT σ ProbComp))
@@ -132,7 +133,7 @@ private theorem completedWordView_eq_replay
       (completeFromStart schedule.toProtocol C run.1.1 run.1.2.1 run.1.2.2) = some run.2)
     (filled : TrackedWordState StmtIn U δ C)
     (hf : filled ∈ support (completeHistoryState C state))
-    (r : PlainView schedule.toProtocol run.1.2.2 × (Word C).QueryCache)
+    (r : TranscriptAt plainRoles schedule.toProtocol run.1.2.2 × (Word C).QueryCache)
     (hr : r ∈ support ((simulateQ (wordSampler C).withCaching
       (wordViewProgram C run.1.1 run.1.2)).run filled.cache)) :
     r.1 = run.2.1 := by
@@ -152,15 +153,15 @@ private theorem completedWordView_eq_replay
       (wordSampler C) _ hr)).symm
 
 private def runSoundnessDecision
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (world : StatefulOracle unifSpec ambient)
     (stmt : StmtIn) (proof : Proof U δ protocol)
-    (view : PlainView protocol proof.2) (a : world.State) :
+    (view : TranscriptAt plainRoles protocol proof.2) (a : world.State) :
     ProbComp (Option (StmtIn × StmtOut)) :=
   (simulateQ world.impl (soundnessDecision V stmt proof view)).run' a
 
 private def runWordDecision
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (codec : Codec protocol U) (world : StatefulOracle unifSpec ambient)
     (stmt : StmtIn) (proof : Proof U δ protocol) (a : world.State)
     (cache : (Word codec).QueryCache)
@@ -171,8 +172,8 @@ private def runWordDecision
 
 private theorem prEvent_historySoundness_eq_completed
     (haligned : sc.ChallengesAligned) (world : StatefulOracle unifSpec ambient)
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
-    {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
+    {ProverOut : Transcript (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ schedule.toProtocol)) ProverOut)
     (start : world.State) (event : Option (StmtIn × StmtOut) → Prop) :
@@ -211,20 +212,20 @@ private theorem prEvent_historySoundness_eq_completed
 omit [SpongeSize U] [SpongeUnit U] [DecidableEq StmtIn] [VCVCompatible U]
   [∀ n, SampleableType (Vector U n)] in
 private theorem runSoundnessDecision_eq
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (world : StatefulOracle unifSpec ambient)
     (stmt : StmtIn) (proof : Proof U δ protocol)
-    (view : PlainView protocol proof.2) (a : world.State) :
+    (view : TranscriptAt plainRoles protocol proof.2) (a : world.State) :
     runSoundnessDecision V world stmt proof view a =
       Option.map (stmt, ·) <$>
-        (simulateQ world.impl (V.decide stmt proof.2 view).run).run' a := by
+        (simulateQ world.impl (V.verify stmt view.1).run).run' a := by
   simp only [runSoundnessDecision, soundnessDecision, StateT.run'_eq, simulateQ_map, StateT.run_map,
     Functor.map_map]
 
 private theorem nativeSoundnessWord_eq_run
     (world : StatefulOracle unifSpec ambient)
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
-    {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
+    {ProverOut : Transcript (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ schedule.toProtocol)) ProverOut) :
     (do
@@ -258,8 +259,8 @@ private theorem nativeSoundnessWord_eq_run
 the concrete D2S adversary followed by the direct word verifier. -/
 theorem prEvent_historySoundness_le_nativeWordDirect
     (haligned : sc.ChallengesAligned) (world : StatefulOracle unifSpec ambient)
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
-    {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
+    {ProverOut : Transcript (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ schedule.toProtocol)) ProverOut)
     (event : Option (StmtIn × StmtOut) → Prop) :

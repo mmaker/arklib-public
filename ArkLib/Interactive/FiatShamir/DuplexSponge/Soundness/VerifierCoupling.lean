@@ -1034,7 +1034,7 @@ theorem completeWith_of_cacheRatesAgree {δ : Nat} (schedule : StaticProtocol)
     (hrates : CacheRatesAgree (StaticCodec.toCodec schedule sc) table cache)
     (hdecode : CacheDecodes (StaticCodec.toCodec schedule sc) cache)
     (stmt : StmtIn) (salt : Vector U δ) (path : Path schedule.toProtocol)
-    {view : PlainView schedule.toProtocol path} {final : CanonicalDuplexSponge U}
+    {view : TranscriptAt plainRoles schedule.toProtocol path} {final : CanonicalDuplexSponge U}
     (h : simulateQ (spongeTableImpl table)
       (completeFromStart schedule.toProtocol (StaticCodec.toCodec schedule sc) stmt salt path) =
         some (view, final)) :
@@ -1064,8 +1064,7 @@ theorem completeWith_of_wordViewProgram {δ : Nat} {protocol : Protocol} (codec 
   rw [wordViewProgram, simulateQ_map, ← QueryImpl.simulateQ_compose, complete,
     simulateQ_completeWith] at h
   obtain ⟨salted, hsalted, rfl⟩ := Option.map_eq_some_iff.mp h
-  change TranscriptAt.prepend (a := .message (Vector U δ)) (rest := fun _ => protocol)
-    proof.1 <$>
+  change TranscriptAt.prepend (a := .message (Vector U δ)) (rest := fun _ => protocol) proof.1 <$>
     completeWith protocol proof.2 _ = some salted at hsalted
   obtain ⟨tail, htail, rfl⟩ := Option.map_eq_some_iff.mp hsalted
   refine Eq.trans ?_ htail
@@ -1088,7 +1087,7 @@ theorem verifierView_eq_of_cacheRatesAgree {δ : Nat} (schedule : StaticProtocol
     (hrates : CacheRatesAgree (StaticCodec.toCodec schedule sc) table cache)
     (hle : cache ≤ completed) (hdec : CacheDecodes (StaticCodec.toCodec schedule sc) completed)
     (stmt : StmtIn) (proof : Proof U δ schedule.toProtocol)
-    {vD vW : PlainView schedule.toProtocol proof.2} {final : CanonicalDuplexSponge U}
+    {vD vW : TranscriptAt plainRoles schedule.toProtocol proof.2} {final : CanonicalDuplexSponge U}
     (hD : simulateQ (spongeTableImpl table)
       (completeFromStart schedule.toProtocol (StaticCodec.toCodec schedule sc)
         stmt proof.1 proof.2) = some (vD, final))

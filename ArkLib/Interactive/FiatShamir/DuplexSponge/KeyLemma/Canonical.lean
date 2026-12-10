@@ -30,7 +30,7 @@ namespace Interactive.DuplexSponge.KeyLemma
 open OracleComp OracleSpec Interaction PFunctor FreeM Interaction.TwoParty.Lens
 
 variable {ι StmtIn StmtOut U : Type} {ambient : OracleSpec ι} {δ : Nat} {protocol : Protocol}
-variable {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) → Type}
+variable {ProverOut : Transcript (Protocol.narg (Proof U δ protocol)) → Type}
 
 local notation "Keyed" => keyedChallengeSpec StmtIn (saltedProtocol U δ protocol)
 local notation "FS" => unifSpec + (ambient + Keyed)
@@ -46,28 +46,27 @@ local notation "Observed" => Output ambient StmtIn StmtOut U δ protocol ProverO
 
 /-- Run the salted Fiat–Shamir verifier and retain its chronological public query log. -/
 def canonicalLoggedDecision
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (stmt : StmtIn) (proof : Proof U δ protocol) :
     OracleComp FS (Option StmtOut × SourceLog) :=
-  let tr : Transcript plainRoles (Protocol.narg (Path (saltedProtocol U δ protocol))) :=
+  let tr : Transcript (Protocol.narg (Path (saltedProtocol U δ protocol))) :=
     ⟨saltedPath proof, ()⟩
-  liftComp (((prependSaltVerifier (U := U) V δ).fiatShamir.decide stmt tr.path
-    (toPlainView _ tr)).run.withQueryLog) FS
+  liftComp (((prependSaltVerifier (U := U) V δ).fiatShamir.verify stmt tr).run.withQueryLog) FS
 
 private theorem canonicalLoggedDecision_eq
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (stmt : StmtIn) (proof : Proof U δ protocol) :
     canonicalLoggedDecision V stmt proof = (do
       let view ← simulateQ QueryImpl.challengeWithCoins (complete stmt (saltedPath proof))
       let decision ← simulateQ QueryImpl.verifierWithCoins
-        ((prependSaltVerifier (U := U) V δ).decide stmt (saltedPath proof) view).run.withQueryLog
+        ((prependSaltVerifier (U := U) V δ).verify stmt view.1).run.withQueryLog
       pure (decision.1, FiatShamir.verifierLog stmt view decision.2)) := by
   unfold canonicalLoggedDecision
-  exact FiatShamir.liftComp_logged_decide (prependSaltVerifier V δ) _ _ _
+  exact FiatShamir.liftComp_logged_verify (prependSaltVerifier V δ) _ _
 
 private theorem prependUnsaltedView_eq (proof : Proof U δ protocol)
-    (view : PlainView (saltedProtocol U δ protocol) (saltedPath proof)) :
-    PlainView.prepend (a := .message (Vector U δ)) (rest := fun _ => protocol)
+    (view : TranscriptAt plainRoles (saltedProtocol U δ protocol) (saltedPath proof)) :
+    TranscriptAt.prepend (a := .message (Vector U δ)) (rest := fun _ => protocol)
       proof.1 (unsaltedView proof view) = view := by
   rcases view with ⟨⟨salt, tr⟩, ht⟩
   have hs : salt = proof.1 := congrArg (fun path => path.1) ht
@@ -76,13 +75,13 @@ private theorem prependUnsaltedView_eq (proof : Proof U δ protocol)
 
 private theorem simulateQ_nativeDirectRoute_canonicalLoggedDecision_eq
     (codec : Codec protocol U)
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (stmt : StmtIn) (proof : Proof U δ protocol) :
     simulateQ (nativeDirectRoute codec) (canonicalLoggedDecision V stmt proof) = (do
       let view ← liftComp (wordViewProgram codec stmt proof) (Words codec)
-      let z ← liftComp (V.decide stmt proof.2 view).run.withQueryLog (Words codec)
+      let z ← liftComp (V.verify stmt view.1).run.withQueryLog (Words codec)
       pure (z.1, FiatShamir.verifierLog stmt
-        (PlainView.prepend (a := .message (Vector U δ)) (rest := fun _ => protocol)
+        (TranscriptAt.prepend (a := .message (Vector U δ)) (rest := fun _ => protocol)
           proof.1 view) z.2)) := by
   rw [canonicalLoggedDecision_eq]
   simp only [simulateQ_bind, simulateQ_pure, wordViewProgram, liftComp_map, bind_map_left]
@@ -116,7 +115,7 @@ verifier. A completed run retains the verdict and the actual public queries of b
 noncomputable def hyb4
     (codec : Codec protocol U) [Codec.MessageParser codec]
     (world : StatefulOracle unifSpec ambient)
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut)) (adv : Adversary) :
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut) (adv : Adversary) :
     ProbComp (Option Observed) := do
   let a ← world.init
   let prover : OracleComp FS (Option ProverReply) :=
@@ -134,7 +133,7 @@ noncomputable def hyb4
 private theorem hyb4_evalDistEq_cachedProver
     (codec : Codec protocol U) [Codec.MessageParser codec]
     (world : StatefulOracle unifSpec ambient)
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut)) (adv : Adversary) :
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut) (adv : Adversary) :
     hyb4 codec world V adv =ᵈ (do
       let a ← world.init
       let p ← (simulateQ (cachedWordSourceImpl codec world (challengeSampler codec))
@@ -160,15 +159,15 @@ private theorem hyb4_evalDistEq_cachedProver
 private theorem canonicalLoggedDecision_run_evalDistEq_words
     (codec : Codec protocol U) [Codec.MessageParser codec]
     (world : StatefulOracle unifSpec ambient)
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (stmt : StmtIn) (proof : Proof U δ protocol) (a : world.State)
     (cache : (Word codec).QueryCache) :
     (simulateQ (fsGameImpl world) (canonicalLoggedDecision V stmt proof)).run
       (a, keyedCacheOf cache) =ᵈ (do
       let v ← (simulateQ (challengeSampler codec).withCaching
         (wordViewProgram codec stmt proof)).run cache
-      let z ← (simulateQ world.impl (V.decide stmt proof.2 v.1).run.withQueryLog).run a
-      let view := PlainView.prepend (a := .message (Vector U δ)) (rest := fun _ => protocol)
+      let z ← (simulateQ world.impl (V.verify stmt v.1.1).run.withQueryLog).run a
+      let view := TranscriptAt.prepend (a := .message (Vector U δ)) (rest := fun _ => protocol)
         proof.1 v.1
       pure ((z.1.1, FiatShamir.verifierLog stmt view z.1.2), (z.2, keyedCacheOf v.2))) := by
   refine EvalDistEq.symm ?_
@@ -186,7 +185,7 @@ ambient decision queries. Repeated source queries keep their place in the prover
 theorem hyb4_evalDistEq_words
     (codec : Codec protocol U) [Codec.MessageParser codec]
     (world : StatefulOracle unifSpec ambient)
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut)) (adv : Adversary) :
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut) (adv : Adversary) :
     hyb4 codec world V adv =ᵈ (do
       let a ← world.init
       let p ← (simulateQ (cachedWordSourceImpl codec world (challengeSampler codec))
@@ -196,8 +195,8 @@ theorem hyb4_evalDistEq_words
       | some x => do
         let v ← (simulateQ (challengeSampler codec).withCaching
           (wordViewProgram codec x.1 x.2.1)).run p.2.2
-        let d ← (simulateQ world.impl (V.decide x.1 x.2.1.2 v.1).run.withQueryLog).run p.2.1
-        let view := PlainView.prepend (a := .message (Vector U δ)) (rest := fun _ => protocol)
+        let d ← (simulateQ world.impl (V.verify x.1 v.1.1).run.withQueryLog).run p.2.1
+        let view := TranscriptAt.prepend (a := .message (Vector U δ)) (rest := fun _ => protocol)
           x.2.1.1 v.1
         pure (some ⟨x.1, x.2.1, x.2.2, d.1.1, saltedLog (decodedWordLog codec p.1.2),
           FiatShamir.verifierLog x.1 view d.1.2⟩)) := by
@@ -217,16 +216,15 @@ end CanonicalGame
 /-- Erasing the verifier log leaves the usual direct decision over the word source. -/
 theorem directWordDecision_map_fst
     (codec : Codec protocol U)
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (stmt : StmtIn) (proof : Proof U δ protocol) :
     Prod.fst <$> simulateQ (nativeDirectRoute codec) (canonicalLoggedDecision V stmt proof) =
       nativeDirectDecide V codec stmt proof := by
   rw [← simulateQ_map]
   unfold canonicalLoggedDecision
   rw [← liftComp_map]
-  have h (tr : Transcript plainRoles (Protocol.narg (Path (saltedProtocol U δ protocol)))) :
-      let decision := ((prependSaltVerifier (U := U) V δ).fiatShamir.decide stmt tr.path
-        (toPlainView _ tr)).run
+  have h (tr : Transcript (Protocol.narg (Path (saltedProtocol U δ protocol)))) :
+      let decision := ((prependSaltVerifier (U := U) V δ).fiatShamir.verify stmt tr).run
       Prod.fst <$> decision.withQueryLog = decision :=
     loggingOracle.fst_map_run_simulateQ _
   rw [h]
@@ -241,7 +239,7 @@ variable [SpongeSize U] [SpongeUnit U] [DecidableEq StmtIn] [DecidableEq U]
 direct logged verifier. The prover and verifier share the same source cache. -/
 def directWordProgram
     (codec : Codec protocol U) [Codec.MessageParser codec]
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut)) (adv : Adversary) :
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut) (adv : Adversary) :
     OracleComp (Words codec) (Option Observed) := do
   let p ← (D2SQuery.transform (δ := δ) codec adv.nargProgram).run.withQueryLog
   match p.1 with
@@ -255,7 +253,7 @@ the source decision from the prover's ambient state. -/
 theorem directWordGameThen_eq_run
     (codec : Codec protocol U) [Codec.MessageParser codec]
     (world : StatefulOracle unifSpec ambient) (sampler : QueryImpl (Word codec) ProbComp)
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut)) (adv : Adversary) :
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut) (adv : Adversary) :
     nativeWordGameThen codec world sampler (directWordProgram codec V adv)
         (fun x _ _ => pure x) = (do
       let a ← world.init
@@ -266,8 +264,8 @@ theorem directWordGameThen_eq_run
       | some x => do
         let v ← (simulateQ sampler.withCaching
           (wordViewProgram codec x.1 x.2.1)).run p.2.2
-        let d ← (simulateQ world.impl (V.decide x.1 x.2.1.2 v.1).run.withQueryLog).run p.2.1
-        let view := PlainView.prepend (a := .message (Vector U δ)) (rest := fun _ => protocol)
+        let d ← (simulateQ world.impl (V.verify x.1 v.1.1).run.withQueryLog).run p.2.1
+        let view := TranscriptAt.prepend (a := .message (Vector U δ)) (rest := fun _ => protocol)
           x.2.1.1 v.1
         pure (some ⟨x.1, x.2.1, x.2.2, d.1.1, saltedLog (decodedWordLog codec p.1.2),
           FiatShamir.verifierLog x.1 view d.1.2⟩)) := by
@@ -299,7 +297,7 @@ variable [SpongeSize U] [SpongeUnit U] [DecidableEq StmtIn] [DecidableEq U]
 /-- Uniform decoded replies in the direct word program give the canonical hybrid. -/
 theorem hyb4_evalDistEq_directWord
     (codec : Codec protocol U) [Codec.MessageParser codec] (world : StatefulOracle unifSpec ambient)
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut)) (adv : Adversary) :
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut) (adv : Adversary) :
     hyb4 codec world V adv =ᵈ nativeWordGameThen codec world (challengeSampler codec)
       (directWordProgram codec V adv) (fun x _ _ => pure x) := by
   rw [directWordGameThen_eq_run]
