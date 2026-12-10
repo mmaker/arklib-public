@@ -117,106 +117,92 @@ private theorem real_route_program {α : Type}
         rfl
     _ = program := simulateQ_id' program
 
-/-- Run the source prover with normal absorption and programmed challenge squeezing. -/
-def runProverSpongeTagged : (schedule : StaticProtocol) →
-    (codec : Codec schedule.toProtocol U) →
-    {ProverOut : Transcript plainRoles schedule.toProtocol → Type} →
-    (prover : Prover plainRoles (unifSpec + ambient) schedule.toProtocol ProverOut) →
+/-- Run every source move with normal absorption and programmed verifier-message squeezing. -/
+def runProverSpongeTagged {Out : Type} : (protocol : Protocol) →
+    (codec : Codec protocol U) →
+    (prover : ProverStrategy (unifSpec + ambient) protocol (fun _ => Out)) →
     (sponge : CanonicalDuplexSponge U) →
-    OracleComp (CapacityMonitor.HonestSpec
-      (unifSpec + (ambient + duplexSpongeOracle StmtIn U)) (CanonicalSpongeState U))
-      (Path schedule.toProtocol)
-  | .done, _, _, _, _ => pure ⟨⟩
-  | .message X tail, codec, _, prover, sponge => do
+    OracleComp (CapacityMonitor.HonestSpec (Full ambient StmtIn U) (CanonicalSpongeState U))
+      (Path protocol × Out)
+  | .pure _, _, prover, _ => do
+    let out ← simulateQ TaggedProver.route (liftAmbient prover)
+    pure (⟨⟩, out)
+  | .liftBind (.message X) rest, codec, prover, sponge => do
     let ⟨message, nextProver⟩ ← simulateQ TaggedProver.route (liftAmbient prover)
-    let root : MessageNode (StaticProtocol.message X tail).toProtocol := ⟨.inl (), rfl⟩
-    let next ← if tail.hasChallengeBeforeMessage then
-      simulateQ TaggedProver.route
-        (liftForwardPermutation (sponge.absorb (codec.encode root message).toList))
-    else pure sponge
-    let path ← runProverSpongeTagged tail (codec.child message) nextProver next
-    pure ⟨message, path⟩
-  | .challenge C tail, codec, _, prover, sponge =>
-    if h : tail.hasMessage = false then
-      pure ⟨⟨⟩, tail.pathWithoutMessages h⟩
-    else do
-      let continuations ← simulateQ TaggedProver.route (liftAmbient prover)
-      let root : ChallengeNode plainRoles (StaticProtocol.challenge C tail).toProtocol :=
-        ⟨.inl (), rfl⟩
-      let (encoded, next) ← simulateQ routeProgram
-        (liftForwardPermutation (sponge.squeeze (codec.challengeSize root)))
-      let challenge := codec.decode root encoded
-      let path ← runProverSpongeTagged tail (codec.child ()) (continuations challenge) next
-      pure ⟨⟨⟩, path⟩
+    let root : MessageNode (.liftBind (.message X) rest) := ⟨.inl (), rfl⟩
+    let next ← simulateQ TaggedProver.route
+      (liftForwardPermutation (sponge.absorb (codec.encode root message).toList))
+    let (path, out) ← runProverSpongeTagged (rest message) (codec.child message) nextProver next
+    pure (⟨message, path⟩, out)
+  | .liftBind (.challenge C) rest, codec, prover, sponge => do
+    let continuations ← simulateQ TaggedProver.route (liftAmbient prover)
+    let root : ChallengeNode plainRoles (.liftBind (.challenge C) rest) := ⟨.inl (), rfl⟩
+    let (encoded, next) ← simulateQ routeProgram
+      (liftForwardPermutation (sponge.squeeze (codec.challengeSize root)))
+    let message := codec.decode root encoded
+    let (path, out) ← runProverSpongeTagged (rest ()) (codec.child ()) (continuations message) next
+    pure (⟨⟨⟩, path⟩, out)
 
-/-- Start, draw the salt, absorb it normally, and run the context-tagged prover. -/
-def runProverFromStartTagged {δ : Nat} (schedule : StaticProtocol)
-    (codec : Codec schedule.toProtocol U)
+/-- Start, draw the salt, absorb it normally, and run the context-tagged prover to its output. -/
+def runProverFromStartTagged {protocol : Protocol} {δ : Nat} {Out : Type}
+    (codec : Codec protocol U)
     (sampleSalt : OracleComp (unifSpec + ambient) (Vector U δ)) (stmt : StmtIn)
-    {ProverOut : Transcript plainRoles schedule.toProtocol → Type}
-    (prover : Prover plainRoles (unifSpec + ambient) schedule.toProtocol ProverOut) :
-    OracleComp (CapacityMonitor.HonestSpec
-      (unifSpec + (ambient + duplexSpongeOracle StmtIn U)) (CanonicalSpongeState U))
-      (Proof U δ schedule.toProtocol) := do
+    (prover : ProverStrategy (unifSpec + ambient) protocol (fun _ => Out)) :
+    OracleComp (CapacityMonitor.HonestSpec (Full ambient StmtIn U) (CanonicalSpongeState U))
+      (Proof U δ protocol × Out) := do
   let sponge0 ← simulateQ TaggedProver.route (liftM (DuplexSponge.start stmt))
   let salt ← simulateQ TaggedProver.route (liftAmbient sampleSalt)
   let sponge ← simulateQ TaggedProver.route
     (liftForwardPermutation (sponge0.absorb salt.toList))
-  let path ← runProverSpongeTagged schedule codec prover sponge
-  pure (salt, path)
+  let (path, out) ← runProverSpongeTagged protocol codec prover sponge
+  pure ((salt, path), out)
 
-/-- Erasing the contextual tags gives the original executable honest prover, including
-all source private coins and ambient calls. -/
+/-- Erasing the contextual tags recovers the executable source prover, including
+its terminal output and all of its ambient effects. -/
 private theorem runProverSpongeTagged_real
-    (schedule : StaticProtocol) (codec : Codec schedule.toProtocol U)
-    {ProverOut : Transcript plainRoles schedule.toProtocol → Type}
-    (prover : Prover plainRoles (unifSpec + ambient) schedule.toProtocol ProverOut)
+    (protocol : Protocol) (codec : Codec protocol U) {Out : Type}
+    (prover : ProverStrategy (unifSpec + ambient) protocol (fun _ => Out))
     (sponge : CanonicalDuplexSponge U) :
     simulateQ (realRoute (ambient := ambient) (StmtIn := StmtIn) (U := U))
-      (runProverSpongeTagged schedule codec prover sponge) =
-      runProverSponge schedule codec prover sponge := by
-  induction schedule generalizing sponge with
-  | done => rfl
-  | message X tail ih =>
-      simp only [runProverSpongeTagged, runProverSponge, simulateQ_bind,
+      (runProverSpongeTagged protocol codec prover sponge) =
+      runProverSponge protocol codec prover sponge := by
+  induction protocol generalizing sponge with
+  | pure =>
+      simp only [runProverSpongeTagged, runProverSponge, simulateQ_bind, simulateQ_pure,
         real_route_normal]
-      refine bind_congr fun z => ?_
-      rcases z with ⟨message, nextProver⟩
-      split_ifs with h
-      · simp only [simulateQ_bind, real_route_normal]
-        refine bind_congr fun next => ?_
-        rw [ih (codec.child message) nextProver next]
-        rfl
-      · simp only [simulateQ_bind, LawfulMonad.pure_bind]
-        rw [ih (codec.child message) nextProver sponge]
-        rfl
-  | challenge C tail ih =>
-      simp only [runProverSpongeTagged, runProverSponge]
-      split
-      · rfl
-      · simp only [simulateQ_bind, real_route_normal,
-          real_route_program]
-        refine bind_congr fun continuations => ?_
-        refine bind_congr fun result => ?_
-        rw [ih (codec.child ())
-          (continuations (codec.decode ⟨.inl (), rfl⟩ result.1)) result.2]
-        rfl
+  | liftBind a rest ih =>
+      cases a with
+      | message X =>
+          simp only [runProverSpongeTagged, runProverSponge, simulateQ_bind,
+            real_route_normal]
+          refine bind_congr fun step => ?_
+          obtain ⟨message, nextProver⟩ := step
+          simp only [simulateQ_bind, simulateQ_pure, real_route_normal]
+          refine bind_congr fun next => ?_
+          rw [ih message (codec.child message) nextProver next]
+      | challenge C =>
+          simp only [runProverSpongeTagged, runProverSponge, simulateQ_bind,
+            real_route_normal, real_route_program]
+          refine bind_congr fun continuations => ?_
+          refine bind_congr fun response => ?_
+          obtain ⟨encoded, next⟩ := response
+          simp only [simulateQ_pure]
+          rw [ih () (codec.child ())
+            (continuations (codec.decode ⟨.inl (), rfl⟩ encoded)) next]
 
 /-- The fully tagged honest prover erases to the original compiler. -/
-theorem runProverFromStartTagged_real {δ : Nat} (schedule : StaticProtocol)
-    (codec : Codec schedule.toProtocol U)
+theorem runProverFromStartTagged_real {protocol : Protocol} {δ : Nat} {Out : Type}
+    (codec : Codec protocol U)
     (sampleSalt : OracleComp (unifSpec + ambient) (Vector U δ)) (stmt : StmtIn)
-    {ProverOut : Transcript plainRoles schedule.toProtocol → Type}
-    (prover : Prover plainRoles (unifSpec + ambient) schedule.toProtocol ProverOut) :
+    (prover : ProverStrategy (unifSpec + ambient) protocol (fun _ => Out)) :
     simulateQ (realRoute (ambient := ambient) (StmtIn := StmtIn) (U := U))
-      (runProverFromStartTagged schedule codec sampleSalt stmt prover) =
-      runProverFromStart schedule codec sampleSalt stmt prover := by
-  simp only [runProverFromStartTagged, runProverFromStart, simulateQ_bind,
+      (runProverFromStartTagged codec sampleSalt stmt prover) =
+      runProverFromStart codec sampleSalt stmt prover := by
+  simp only [runProverFromStartTagged, runProverFromStart, simulateQ_bind, simulateQ_pure,
     real_route_normal]
   refine bind_congr fun sponge0 => ?_
   refine bind_congr fun salt => ?_
   refine bind_congr fun sponge => ?_
   rw [runProverSpongeTagged_real]
-  rfl
 
 end Interactive.DuplexSponge.TaggedProver
