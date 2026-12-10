@@ -301,3 +301,24 @@ these results. It first resamples encodings in the decoder fibers, then changes 
 verifier messages to uniform ones and applies the source honest-verifier guarantee. The source
 view includes the verifier log. The compiled simulator reads the transcript and propagates
 failure of the source simulator.
+
+### Soundness
+
+The protocol-independent trace index, BackTrack scan, LookAhead scan and pending rate cache
+live in `ArkLib/Security/DuplexSponge/{Trace,Backtrack,Lookahead,RateOnlyCache}.lean`.
+`Soundness/Backtrack.lean` replays the recovered salt and prover-message encodings along
+the interaction tree. It uses `Codec.MessageParser`, which supplies a concrete parser and
+proves that parsing a message's encoded word returns that message.
+
+`Soundness/D2SQuery.lean` wraps sponge queries with the rate-only cache.
+`Soundness/D2SAlgo.lean` uses this wrapper with a memoized sampler of decoder preimages.
+`Soundness/TraceTransform.lean` runs D2STrace on tagged logs. The translator keeps repeated
+query occurrences and their order.
+
+The first soundness hybrids are in `Soundness/`. The eager and lazy ideal sponge have the
+same output law for every program (`experiment_idealWorldWith_evalDistEq_lazy`). The
+fresh-block simulator dominates the lazy game until a capacity collision
+(`LazyDomination.lean`). Replacing the fresh blocks by blocks of cached uniform words
+preserves the output and the table (`WordIntertwining.lean`). With at most `q` sponge
+queries, the probability of a capacity collision is at most `q² / |U|^C`
+(`prEvent_playWordGame_not_collisionFree_le`).
