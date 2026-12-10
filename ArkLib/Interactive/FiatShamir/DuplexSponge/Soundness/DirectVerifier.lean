@@ -326,16 +326,20 @@ def saltedDirectDecide {StmtOut : Type}
 /-- The salted Fiat–Shamir verifier's decision on a duplex-sponge proof, with challenges read
 from the word oracle. -/
 def directDecide {StmtOut : Type}
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (codec : Codec protocol U) (stmt : StmtIn) (proof : Proof U δ protocol) :
     OracleComp (hybridSpec ambient StmtIn U δ codec) (Option StmtOut) :=
-  liftDirect codec (saltedDirectDecide V stmt proof)
+  let saltedPath : Path (saltedProtocol U δ protocol) := ⟨proof.1, proof.2⟩
+  let tr : Transcript (Protocol.narg (Path (saltedProtocol U δ protocol))) :=
+    ⟨saltedPath, ()⟩
+  liftDirect codec
+    (liftComp ((prependSaltVerifier (U := U) V δ).fiatShamir.verify stmt tr).run _)
 
 /-- The adversary's program followed by the direct verifier: the soundness program of the
 hybrids whose verifier reads its challenges from the word oracle instead of the sponge. -/
 def wordDirectProgram {StmtOut : Type}
-    {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) → Type}
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    {ProverOut : Transcript (Protocol.narg (Proof U δ protocol)) → Type}
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (codec : Codec protocol U)
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ protocol)) ProverOut) :
@@ -406,7 +410,7 @@ theorem duplexSpongeFiatShamir_decide_run_eq_completeFromStart {StmtOut : Type}
 
 /-- The view computed by the DSFS verifier: complete the proof path through the sponge. -/
 def spongeView (codec : Codec protocol U) (stmt : StmtIn) (proof : Proof U δ protocol) :
-    OracleComp (hybridSpec ambient StmtIn U δ codec) (PlainView protocol proof.2) :=
+    OracleComp (hybridSpec ambient StmtIn U δ codec) (TranscriptAt plainRoles protocol proof.2) :=
   liftSponge codec (Prod.fst <$> simulateQ forwardSpongeToFull
     (completeFromStart protocol codec stmt proof.1 proof.2))
 
@@ -416,33 +420,33 @@ abbrev saltedPath (proof : Proof U δ protocol) : Path (saltedProtocol U δ prot
 
 /-- Forget the salt of a salted view. -/
 def unsaltedView (proof : Proof U δ protocol)
-    (view : PlainView (saltedProtocol U δ protocol) (saltedPath proof)) :
-    PlainView protocol proof.2 :=
+    (view : TranscriptAt plainRoles (saltedProtocol U δ protocol) (saltedPath proof)) :
+    TranscriptAt plainRoles protocol proof.2 :=
   ⟨view.1.2, congrArg (fun p => p.2) view.2⟩
 
 /-- The challenge word program of the direct verifier: complete the salted path with the
 challenges of the word oracle. -/
 def wordViewProgram (codec : Codec protocol U) (stmt : StmtIn) (proof : Proof U δ protocol) :
-    OracleComp (challengeWordSpec StmtIn U δ codec) (PlainView protocol proof.2) :=
+    OracleComp (challengeWordSpec StmtIn U δ codec) (TranscriptAt plainRoles protocol proof.2) :=
   unsaltedView proof <$> simulateQ (saltedKeyRoute codec) (complete stmt (saltedPath proof))
 
 /-- The view computed by the direct verifier, read from the word oracle. -/
 def wordView (codec : Codec protocol U) (stmt : StmtIn) (proof : Proof U δ protocol) :
-    OracleComp (hybridSpec ambient StmtIn U δ codec) (PlainView protocol proof.2) :=
+    OracleComp (hybridSpec ambient StmtIn U δ codec) (TranscriptAt plainRoles protocol proof.2) :=
   liftWord codec (wordViewProgram codec stmt proof)
 
 /-- The DSFS decision in the hybrid interface is the sponge view followed by the source
 decision. -/
 private theorem liftPublic_duplexSpongeFiatShamir_decide {StmtOut : Type}
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (codec : Codec protocol U) (stmt : StmtIn) (proof : Proof U δ protocol) :
-    let tr : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) := ⟨proof, ()⟩
+    let tr : Transcript (Protocol.narg (Proof U δ protocol)) := ⟨proof, ()⟩
     liftPublic (δ := δ) (codec := codec) (liftComp
-      ((Interactive.DuplexSponge.Verifier.duplexSpongeFiatShamir V codec δ).decide stmt
-        tr.path (toPlainView _ tr)).run
+      ((Interactive.DuplexSponge.Verifier.duplexSpongeFiatShamir V codec δ).verify
+        stmt tr).run
       (unifSpec + (ambient + duplexSpongeOracle StmtIn U))) =
       (spongeView codec stmt proof >>= fun view =>
-        liftAmbientHybrid codec (V.decide stmt proof.2 view).run) := by
+        liftAmbientHybrid codec (V.verify stmt view.1).run) := by
   intro tr
   simp only [Interactive.DuplexSponge.Verifier.duplexSpongeFiatShamir,
     Interactive.Verifier.liftWorld, Interactive.DuplexSponge.Verifier.duplexSpongeFiatShamirForward,
@@ -462,13 +466,12 @@ private theorem liftPublic_duplexSpongeFiatShamir_decide {StmtOut : Type}
 omit [SpongeUnit U] in
 /-- The direct decision is the word view followed by the source decision. -/
 private theorem directDecide_eq {StmtOut : Type}
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (codec : Codec protocol U) (stmt : StmtIn) (proof : Proof U δ protocol) :
     directDecide V codec stmt proof =
       (wordView codec stmt proof >>= fun view =>
-        liftAmbientHybrid codec (V.decide stmt proof.2 view).run) := by
-  simp only [directDecide, saltedDirectDecide, Interactive.Verifier.fiatShamir, OptionT.run_mk,
-    liftComp_bind,
+        liftAmbientHybrid codec (V.verify stmt view.1).run) := by
+  simp only [directDecide, Interactive.Verifier.fiatShamir, OptionT.run_mk, liftComp_bind,
     liftDirect, simulateQ_bind, wordView, wordViewProgram, liftWord, simulateQ_map,
     bind_map_left]
   congr 1
@@ -486,18 +489,18 @@ private theorem directDecide_eq {StmtOut : Type}
 
 /-- The source decision in the hybrid interface, paired with the statement. -/
 def decideHybrid {StmtOut : Type}
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (codec : Codec protocol U) (stmt : StmtIn) (proof : Proof U δ protocol)
-    (view : PlainView protocol proof.2) :
+    (view : TranscriptAt plainRoles protocol proof.2) :
     OracleComp (hybridSpec ambient StmtIn U δ codec) (Option (StmtIn × StmtOut)) :=
   liftAmbientHybrid codec
-    ((fun verdict => verdict.map (stmt, ·)) <$> (V.decide stmt proof.2 view).run)
+    ((fun verdict => verdict.map (stmt, ·)) <$> (V.verify stmt view.1).run)
 
 /-- The DSFS soundness program in the hybrid interface: the adversary, the sponge view, and the
 source decision. -/
 theorem liftPublic_dsfsSoundnessCore {StmtOut : Type}
-    {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) → Type}
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    {ProverOut : Transcript (Protocol.narg (Proof U δ protocol)) → Type}
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (codec : Codec protocol U)
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ protocol)) ProverOut) :
@@ -518,8 +521,8 @@ theorem liftPublic_dsfsSoundnessCore {StmtOut : Type}
 omit [SpongeUnit U] in
 /-- The direct soundness program: the adversary, the word view, and the source decision. -/
 private theorem wordDirectProgram_eq {StmtOut : Type}
-    {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) → Type}
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    {ProverOut : Transcript (Protocol.narg (Proof U δ protocol)) → Type}
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (codec : Codec protocol U)
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ protocol)) ProverOut) :
@@ -808,7 +811,7 @@ private theorem prEvent_spongeView_le_wordView {StmtOut : Type} (codec : Codec p
     [Codec.MessageParser codec]
     (world : StatefulOracle unifSpec ambient)
     (sampler : QueryImpl (challengeWordSpec StmtIn U δ codec) ProbComp)
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (event : Option (StmtIn × StmtOut) → Prop) (stmt : StmtIn) (proof : Proof U δ protocol)
     (s : world.State × WordState StmtIn U δ codec)
     (hCouple : ∀ z ∈ support ((simulateQ (wordGameImpl codec world.impl sampler) (do
@@ -822,10 +825,10 @@ private theorem prEvent_spongeView_le_wordView {StmtOut : Type} (codec : Codec p
       Pr{let z ← (simulateQ (wordGameImpl codec world.impl sampler)
         (wordView codec stmt proof >>= decideHybrid V codec stmt proof)).run s}[event z.1] := by
   set impl := wordGameImpl codec world.impl sampler with himpl
-  set runAmb : PlainView protocol proof.2 → world.State →
+  set runAmb : TranscriptAt plainRoles protocol proof.2 → world.State →
       ProbComp (Option (StmtIn × StmtOut) × world.State) := fun v a =>
     (simulateQ world.impl
-      ((fun verdict => verdict.map (stmt, ·)) <$> (V.decide stmt proof.2 v).run)).run a
+      ((fun verdict => verdict.map (stmt, ·)) <$> (V.verify stmt v.1).run)).run a
   have hdec : ∀ v t, (simulateQ impl (decideHybrid V codec stmt proof v)).run t =
       (fun y => (y.1, (y.2, t.2))) <$> runAmb v t.1 := fun v t =>
     run_liftAmbientHybrid codec world.impl sampler _ t
@@ -872,11 +875,11 @@ verifier at the cost of a sponge-table collision, given the deterministic coupli
 every state satisfying an invariant of the word game, the sponge view and the word view agree
 whenever the final table is collision-free. -/
 theorem prEvent_wordGame_le_direct {StmtOut : Type}
-    {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ protocol)) → Type}
+    {ProverOut : Transcript (Protocol.narg (Proof U δ protocol)) → Type}
     (codec : Codec protocol U)
     [Codec.MessageParser codec] (world : StatefulOracle unifSpec ambient)
     (sampler : QueryImpl (challengeWordSpec StmtIn U δ codec) ProbComp)
-    (V : Interactive.Verifier ambient protocol StmtIn (fun _ => StmtOut))
+    (V : Interactive.Verifier ambient protocol StmtIn StmtOut)
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ protocol)) ProverOut)
     (event : Option (StmtIn × StmtOut) → Prop)

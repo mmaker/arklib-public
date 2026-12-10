@@ -11,10 +11,13 @@ public import ArkLib.OracleReduction.NARG.FiatShamir.DuplexSponge.QueryBounds
 /-!
 # The honest permutation budget of the compiler
 
-When every encoded length depends only on its position in a static schedule, the honest DSFS
-prover makes at most `⌈δ / R⌉ + Σ ⌈ℓᵢ / R⌉` forward permutation calls, where `ℓᵢ` ranges over
-the encoded lengths of all prover messages and verifier challenges. This is the fixed honest
-budget `H` of the first zero-knowledge hybrid.
+The compiler spends one rate-block budget per encoded move along the selected protocol branch.
+Add the salt absorption budget to get a worst-case bound for the complete tagged prover.
+The source prover's local and ambient computation is included in the traversal.
+
+## Main results
+
+* `runProverFromStartTagged_bound` gives the full execution bound from `Codec.HasHonestBudget`.
 -/
 
 @[expose] public section
@@ -23,40 +26,25 @@ namespace Interactive.DuplexSponge
 
 open OracleComp OracleSpec Interaction PFunctor FreeM Interaction.TwoParty.Lens
 
-namespace StaticProtocol
-
-/-- Encoded lengths at the positions of a static schedule, in schedule order. -/
-def Sizes : StaticProtocol → Type
-  | .done => Unit
-  | .message _ tail => Nat × tail.Sizes
-  | .challenge _ tail => Nat × tail.Sizes
-
-end StaticProtocol
-
 variable {U : Type} [SpongeUnit U] [SpongeSize U]
 
 /-- The number of rate blocks covering `n` units, `⌈n / R⌉`. -/
 def rateBlocks (U : Type) [SpongeSize U] (n : Nat) : Nat :=
   (n + SpongeSize.R U - 1) / SpongeSize.R U
 
-/-- Every encoded length of the codec is the one listed for its schedule position, whatever the
-earlier prover messages were. -/
-def Codec.HasSizes : (schedule : StaticProtocol) → Codec schedule.toProtocol U →
-    schedule.Sizes → Prop
-  | .done, _, _ => True
-  | .message X tail, codec, (n, rest) =>
-      codec.messageSize (⟨.inl (), rfl⟩ : MessageNode (StaticProtocol.message X tail).toProtocol)
-        = n ∧ ∀ message : X, Codec.HasSizes tail (codec.child message) rest
-  | .challenge C tail, codec, (n, rest) =>
-      codec.challengeSize (⟨.inl (), rfl⟩ :
-        ChallengeNode plainRoles (StaticProtocol.challenge C tail).toProtocol) = n ∧
-        Codec.HasSizes tail (codec.child ()) rest
-
-/-- The rate blocks of all positions of a static schedule. -/
-def honestBudget (U : Type) [SpongeSize U] : (schedule : StaticProtocol) → schedule.Sizes → Nat
-  | .done, _ => 0
-  | .message _ tail, (n, rest) => rateBlocks U n + honestBudget U tail rest
-  | .challenge _ tail, (n, rest) => rateBlocks U n + honestBudget U tail rest
+/-- Every branch of the codec fits within the given honest permutation budget, before salt
+absorption. Each occurrence spends the rate blocks of its encoded length. -/
+def Codec.HasHonestBudget : (protocol : Protocol) → Codec protocol U → Nat → Prop
+  | .pure _, _, _ => True
+  | .liftBind (.message X) rest, codec, bound =>
+      let length := codec.messageSize ⟨.inl (), rfl⟩
+      let cost := rateBlocks U length
+      cost ≤ bound ∧
+        ∀ message : X, Codec.HasHonestBudget (rest message) (codec.child message) (bound - cost)
+  | .liftBind (.challenge _) rest, codec, bound =>
+      let length := codec.challengeSize ⟨.inl (), rfl⟩
+      let cost := rateBlocks U length
+      cost ≤ bound ∧ Codec.HasHonestBudget (rest ()) (codec.child ()) (bound - cost)
 
 namespace HonestBudget
 
@@ -123,93 +111,92 @@ private theorem routeProgram_forward {α : Type}
   · rcases t with q | q | q | q | q <;> simp_all [forwardSlot,
       TaggedProver.routeProgram, isQueryBoundP_query_iff]
 
-/-- The tagged honest prover after the salt stays within the schedule budget. -/
-private theorem runProverSpongeTagged_bound : (schedule : StaticProtocol) →
-    (codec : Codec schedule.toProtocol U) → (sizes : schedule.Sizes) →
-    Codec.HasSizes schedule codec sizes →
-    {ProverOut : Transcript plainRoles schedule.toProtocol → Type} →
-    (prover : Prover plainRoles (unifSpec + ambient) schedule.toProtocol ProverOut) →
+/-- Every move on the prover's sampled path uses its branch budget. The terminal computation
+is included and makes no counted permutation call. -/
+private theorem runProverSpongeTagged_bound {Out : Type} : (protocol : Protocol) →
+    (codec : Codec protocol U) → (bound : Nat) → Codec.HasHonestBudget protocol codec bound →
+    (prover : ProverStrategy (unifSpec + ambient) protocol (fun _ => Out)) →
     (sponge : CanonicalDuplexSponge U) →
-    IsQueryBoundP (TaggedProver.runProverSpongeTagged (StmtIn := StmtIn) schedule codec
-      prover sponge) (HonestCall (ambient := ambient) (StmtIn := StmtIn) (U := U))
-      (honestBudget U schedule sizes)
-  | .done, _, _, _, _, _, _ => isQueryBoundP_pure _ _ _
-  | .message X tail, codec, (n, rest), ⟨hn, hrest⟩, _, prover, sponge => by
-      simp only [TaggedProver.runProverSpongeTagged, honestBudget]
-      refine isQueryBoundP_bind_le
-        (p := HonestCall (ambient := ambient) (StmtIn := StmtIn) (U := U))
-        (n := 0)
-        (route_free (HonestTraversal.allQueries_liftAmbient _)) (m := rateBlocks U n +
-          honestBudget U tail rest) (fun z _ => ?_) (Nat.zero_add _).le
-      rcases z with ⟨message, nextProver⟩
-      dsimp only
-      split
-      · refine isQueryBoundP_bind_le
-          (p := HonestCall (ambient := ambient) (StmtIn := StmtIn) (U := U))
-          (n := rateBlocks U n) (m := honestBudget U tail rest) ?_
-          (fun next _ => ?_) le_rfl
-        · refine route_forward (lift_forward ?_)
-          have h := DuplexSponge.absorb_isTotalQueryBound_blocks sponge
-            (codec.encode ⟨.inl (), rfl⟩ message).toList
-          simpa [rateBlocks, hn] using h
-        · exact (isQueryBoundP_bind (runProverSpongeTagged_bound tail (codec.child message) rest
-            (hrest message) nextProver next) fun _ _ => isQueryBoundP_pure _ _ 0).mono
-            (Nat.add_zero _).le
-      · simp only [LawfulMonad.pure_bind]
-        exact (isQueryBoundP_bind (runProverSpongeTagged_bound tail (codec.child message) rest
-          (hrest message) nextProver sponge) fun _ _ => isQueryBoundP_pure _ _ 0).mono
-          (by omega)
-  | .challenge C tail, codec, (n, rest), ⟨hn, hrest⟩, _, prover, sponge => by
-      simp only [TaggedProver.runProverSpongeTagged, honestBudget]
-      split
-      · exact isQueryBoundP_pure _ _ _
-      · refine isQueryBoundP_bind_le
-          (p := HonestCall (ambient := ambient) (StmtIn := StmtIn) (U := U))
-          (n := 0)
-          (route_free (HonestTraversal.allQueries_liftAmbient _)) (m := rateBlocks U n +
-            honestBudget U tail rest) (fun continuations _ => ?_) (Nat.zero_add _).le
-        refine isQueryBoundP_bind_le
-          (p := HonestCall (ambient := ambient) (StmtIn := StmtIn) (U := U))
-          (n := rateBlocks U n) (m := honestBudget U tail rest) ?_
-          (fun z _ => ?_) le_rfl
-        · refine routeProgram_forward (lift_forward ?_)
-          have h := DuplexSponge.squeeze_isTotalQueryBound_blocks sponge
-            (codec.challengeSize ⟨.inl (), rfl⟩)
-          simpa [rateBlocks, hn] using h
-        · exact (isQueryBoundP_bind (runProverSpongeTagged_bound tail (codec.child ()) rest
-            hrest _ z.2) fun _ _ => isQueryBoundP_pure _ _ 0).mono (Nat.add_zero _).le
+    IsQueryBoundP (TaggedProver.runProverSpongeTagged (StmtIn := StmtIn) protocol codec
+      prover sponge) (HonestCall (ambient := ambient) (StmtIn := StmtIn) (U := U)) bound
+  | .pure _, _, bound, _, prover, sponge => by
+    rw [TaggedProver.runProverSpongeTagged]
+    exact (isQueryBoundP_bind (route_free (HonestTraversal.allQueries_liftAmbient prover))
+      fun _ _ => isQueryBoundP_pure _ _ 0).mono (Nat.zero_le bound)
+  | .liftBind (.message X) rest, codec, bound, hbound, prover, sponge => by
+    simp only [Codec.HasHonestBudget] at hbound
+    obtain ⟨hCost, hRest⟩ := hbound
+    rw [TaggedProver.runProverSpongeTagged]
+    refine isQueryBoundP_bind_le
+      (p := HonestCall (ambient := ambient) (StmtIn := StmtIn) (U := U)) (n := 0)
+      (route_free (HonestTraversal.allQueries_liftAmbient _)) (m := bound)
+      (fun result _ => ?_) (Nat.zero_add _).le
+    rcases result with ⟨message, nextProver⟩
+    dsimp only
+    let cost := rateBlocks U (codec.messageSize ⟨.inl (), rfl⟩)
+    refine isQueryBoundP_bind_le
+      (p := HonestCall (ambient := ambient) (StmtIn := StmtIn) (U := U))
+      (n := cost) (m := bound - cost) ?_ (fun next _ => ?_) (Nat.add_sub_of_le hCost).le
+    · refine route_forward (lift_forward ?_)
+      simpa only [cost, rateBlocks, Vector.length_toList] using
+        DuplexSponge.absorb_isTotalQueryBound_blocks sponge
+          (codec.encode ⟨.inl (), rfl⟩ message).toList
+    · have h := runProverSpongeTagged_bound (rest message) (codec.child message)
+        (bound - cost) (hRest message) nextProver next
+      exact (isQueryBoundP_bind h (fun z _ => by
+        rcases z with ⟨path, out⟩
+        exact isQueryBoundP_pure _ _ 0)).mono (Nat.add_zero _).le
+  | .liftBind (.challenge C) rest, codec, bound, hbound, prover, sponge => by
+    simp only [Codec.HasHonestBudget] at hbound
+    obtain ⟨hCost, hRest⟩ := hbound
+    rw [TaggedProver.runProverSpongeTagged]
+    refine isQueryBoundP_bind_le
+      (p := HonestCall (ambient := ambient) (StmtIn := StmtIn) (U := U)) (n := 0)
+      (route_free (HonestTraversal.allQueries_liftAmbient _)) (m := bound)
+      (fun continuations _ => ?_) (Nat.zero_add _).le
+    let cost := rateBlocks U (codec.challengeSize ⟨.inl (), rfl⟩)
+    refine isQueryBoundP_bind_le
+      (p := HonestCall (ambient := ambient) (StmtIn := StmtIn) (U := U))
+      (n := cost) (m := bound - cost) ?_ (fun z _ => ?_) (Nat.add_sub_of_le hCost).le
+    · refine routeProgram_forward (lift_forward ?_)
+      exact DuplexSponge.squeeze_isTotalQueryBound_blocks sponge
+        (codec.challengeSize ⟨.inl (), rfl⟩)
+    · rcases z with ⟨encoded, next⟩
+      have h := runProverSpongeTagged_bound (rest ()) (codec.child ())
+        (bound - cost) hRest (continuations (codec.decode ⟨.inl (), rfl⟩ encoded)) next
+      exact (isQueryBoundP_bind h (fun z _ => by
+        rcases z with ⟨path, out⟩
+        exact isQueryBoundP_pure _ _ 0)).mono (Nat.add_zero _).le
 
-/-- The complete tagged honest prover, including the salt absorption, stays within
-`⌈δ / R⌉` plus the schedule budget. -/
-theorem runProverFromStartTagged_bound {δ : Nat} (schedule : StaticProtocol)
-    (codec : Codec schedule.toProtocol U) (sizes : schedule.Sizes)
-    (hsizes : Codec.HasSizes schedule codec sizes)
+/-- The complete tagged prover, including salt absorption, makes at most
+`⌈δ / R⌉ + bound` permutation calls on every execution. -/
+theorem runProverFromStartTagged_bound {δ : Nat} {Out : Type} {protocol : Protocol}
+    (codec : Codec protocol U) (bound : Nat) (hbound : Codec.HasHonestBudget protocol codec bound)
     (sampleSalt : OracleComp (unifSpec + ambient) (Vector U δ)) (stmt : StmtIn)
-    {ProverOut : Transcript plainRoles schedule.toProtocol → Type}
-    (prover : Prover plainRoles (unifSpec + ambient) schedule.toProtocol ProverOut) :
-    IsQueryBoundP (TaggedProver.runProverFromStartTagged schedule codec sampleSalt stmt
+    (prover : ProverStrategy (unifSpec + ambient) protocol (fun _ => Out)) :
+    IsQueryBoundP (TaggedProver.runProverFromStartTagged codec sampleSalt stmt
       prover) (HonestCall (ambient := ambient) (StmtIn := StmtIn) (U := U))
-      (rateBlocks U δ + honestBudget U schedule sizes) := by
+      (rateBlocks U δ + bound) := by
   unfold TaggedProver.runProverFromStartTagged
   refine isQueryBoundP_bind_le
-    (p := HonestCall (ambient := ambient) (StmtIn := StmtIn) (U := U))
-    (n := 0)
+    (p := HonestCall (ambient := ambient) (StmtIn := StmtIn) (U := U)) (n := 0)
     (route_free (HonestTraversal.allQueries_start stmt))
-    (m := rateBlocks U δ + honestBudget U schedule sizes) (fun sponge0 _ => ?_)
-    (Nat.zero_add _).le
+    (m := rateBlocks U δ + bound) (fun sponge0 _ => ?_) (Nat.zero_add _).le
   refine isQueryBoundP_bind_le
-    (p := HonestCall (ambient := ambient) (StmtIn := StmtIn) (U := U))
-    (n := 0)
+    (p := HonestCall (ambient := ambient) (StmtIn := StmtIn) (U := U)) (n := 0)
     (route_free (HonestTraversal.allQueries_liftAmbient _))
-    (m := rateBlocks U δ + honestBudget U schedule sizes) (fun salt _ => ?_) (Nat.zero_add _).le
+    (m := rateBlocks U δ + bound) (fun salt _ => ?_) (Nat.zero_add _).le
   refine isQueryBoundP_bind_le
     (p := HonestCall (ambient := ambient) (StmtIn := StmtIn) (U := U))
-    (n := rateBlocks U δ) (m := honestBudget U schedule sizes) ?_
-    (fun sponge _ => ?_) le_rfl
+    (n := rateBlocks U δ) (m := bound) ?_ (fun sponge _ => ?_) le_rfl
   · refine route_forward (lift_forward ?_)
-    simpa [rateBlocks] using DuplexSponge.absorb_isTotalQueryBound_blocks sponge0 salt.toList
-  · exact (isQueryBoundP_bind (runProverSpongeTagged_bound schedule codec sizes hsizes prover
-      sponge) fun _ _ => isQueryBoundP_pure _ _ 0).mono (Nat.add_zero _).le
+    simpa only [rateBlocks, Vector.length_toList] using
+      DuplexSponge.absorb_isTotalQueryBound_blocks sponge0 salt.toList
+  · have h := runProverSpongeTagged_bound (StmtIn := StmtIn) protocol codec bound hbound
+      prover sponge
+    exact (isQueryBoundP_bind h (fun z _ => by
+      rcases z with ⟨path, out⟩
+      exact isQueryBoundP_pure _ _ 0)).mono (Nat.add_zero _).le
 
 end HonestBudget
 

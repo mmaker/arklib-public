@@ -5,6 +5,7 @@ Authors: Chung Thai Nguyen, Yuxi Zheng, Michele Orrù
 -/
 module
 
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.ZeroKnowledge.HybridProver
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.ZeroKnowledge.SimulatedGame
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Nondegeneracy
 
@@ -21,24 +22,10 @@ the resulting run is an honest interaction followed by the simulator's compilati
 
 namespace Interactive.DuplexSponge.SecondHybridStatement
 
-open Interaction PFunctor FreeM Interaction.TwoParty.Lens OracleComp OracleSpec Oracle
+open Interaction PFunctor FreeM Interaction.TwoParty.Lens OracleComp OracleSpec
 open HybridHandler HybridProver SimulatedGame
   Interactive.NARG PermutationProgramming ProgrammedHonestSponge HonestInteraction
 open scoped NNReal
-
-/-- Alternating schedules never place two challenges next to each other, so the programmed
-challenge squeezes of the DSFS prover are separated. -/
-private theorem challengesSeparated_of_alternating :
-    (schedule : StaticProtocol) → alternatingSchedule schedule → ChallengesSeparated schedule
-  | .done, _ => trivial
-  | .message _ .done, _ => trivial
-  | .message _ (.message _ _), h => h.elim
-  | .message _ (.challenge C tail), h =>
-      challengesSeparated_of_alternating (.challenge C tail) h
-  | .challenge _ .done, _ => ⟨(fun _ _ h => nomatch h), trivial⟩
-  | .challenge _ (.challenge _ _), h => h.elim
-  | .challenge _ (.message X tail), h =>
-      ⟨(fun _ _ h' => nomatch h'), challengesSeparated_of_alternating (.message X tail) h⟩
 
 variable {ι StmtIn U : Type} {ambient : OracleSpec ι}
   [SpongeUnit U] [SpongeSize U] [VCVCompatible U] [FinEnum U] [Nonempty U]
@@ -56,140 +43,181 @@ private theorem start_squeezePos (hash : QueryImpl (StmtIn →ₒ Vector U (Spon
   simp only [simulateQ_pure, support_pure, Set.mem_singleton_iff] at h
   rw [h]
 
-/-- The honest prover's core against fixed oracles, with recorded challenge squeezes: the hash
-start, a uniform salt, normal salt absorption, and `hybridSponge`. A proof device, noncomputable
-through `hybridSponge`. -/
+/-- The honest prover against fixed oracles, recording its programmed edges. -/
 noncomputable def hybridCore (ambImpl : QueryImpl ambient ProbComp)
     (hash : QueryImpl (StmtIn →ₒ Vector U (SpongeSize.C U)) Id)
-    (p : Equiv.Perm (CanonicalSpongeState U)) {δ : Nat} (schedule : StaticProtocol)
-    (codec : Codec schedule.toProtocol U) (stmt : StmtIn)
-    {ProverOut : Transcript plainRoles schedule.toProtocol → Type}
-    (prover : Prover plainRoles (unifSpec + ambient) schedule.toProtocol ProverOut) :
-    ProbComp (Proof U δ schedule.toProtocol × PermutationProgram U) := do
-  let sponge0 ← simulateQ (hashImpl hash) (DuplexSponge.start stmt)
-  let salt ← uniformSalt (U := U) δ
-  let sponge ← simulateQ (fixedForward p) (sponge0.absorb salt.toList)
-  let r ← hybridSponge (QueryImpl.id' unifSpec + ambImpl) p schedule codec prover sponge
-  pure ((salt, r.1), r.2)
-
-/-- The simulator's core against fixed oracles. -/
-def simulatedCore (hash : QueryImpl (StmtIn →ₒ Vector U (SpongeSize.C U)) Id)
     (p : Equiv.Perm (CanonicalSpongeState U)) {δ : Nat} (protocol : Protocol)
-    (codec : Codec protocol U) (sampler : ChallengeSampler protocol codec)
-    (viewSimulator : HonestVerifierSimulator StmtIn protocol) (stmt : StmtIn) :
+    (codec : Codec protocol U) (stmt : StmtIn) {Out : Type}
+    (prover : ProverStrategy (unifSpec + ambient) protocol (fun _ => Out)) :
     ProbComp (Proof U δ protocol × PermutationProgram U) := do
-  let view ← viewSimulator stmt
-  let salt ← uniformSalt (U := U) δ
   let sponge0 ← simulateQ (hashImpl hash) (DuplexSponge.start stmt)
+  let salt ← uniformSalt (U := U) δ
   let sponge ← simulateQ (fixedForward p) (sponge0.absorb salt.toList)
-  let program ← compileFixed p protocol codec sampler view.2.1 sponge
-  pure ((salt, view.1), program)
+  let r ← hybridSponge (QueryImpl.id' unifSpec + ambImpl) p protocol codec prover sponge
+  pure ((salt, r.1), r.2)
 
 section Bound
 
 noncomputable local instance : SampleableType U := SampleableType.ofFintype _
 
 omit [SpongeUnit U] [SpongeSize U] [FinEnum U] in
-/-- A uniform challenge is close to a decoded uniform encoded word. -/
-private theorem decode_tv_uniform_le {schedule : StaticProtocol}
-    {codec : Codec schedule.toProtocol U}
-    [∀ c, SampleableType (challengeSpec plainRoles schedule.toProtocol c)]
-    (bias : Codec.PositionBias schedule codec)
-    (node : ChallengeNode plainRoles schedule.toProtocol) :
+private theorem decode_tv_uniform_le {protocol : Protocol}
+    {codec : Codec protocol U}
+    [∀ c, SampleableType (challengeSpec plainRoles protocol c)]
+    (bias : Codec.PathBias protocol codec)
+    (node : ChallengeNode plainRoles protocol) :
     discreteTVDist (codec.decode node <$> ($ᵗ (Vector U (codec.challengeSize node))))
-      ($ᵗ (challengeSpec plainRoles schedule.toProtocol node)) ≤
-      bias.bound (schedule.challengePosition node) :=
+      ($ᵗ (challengeSpec plainRoles protocol node)) ≤ bias.bound node :=
   (le_of_eq (discreteTVDist.comm _ _)).trans (bias.decode_isBiased node)
 
-/-- For one statement and fixed oracles, the honest core with recorded challenge squeezes and
-the simulator's core differ by at most the honest-verifier view distance and the total
-decoder bias. -/
+omit [VCVCompatible U] in
+private theorem simulatedCore_swap {δ : Nat}
+    (hash : QueryImpl (StmtIn →ₒ Vector U (SpongeSize.C U)) Id)
+    (p : Equiv.Perm (CanonicalSpongeState U)) (protocol : Protocol)
+    (codec : Codec protocol U) (sampler : ChallengeSampler protocol codec)
+    (viewSimulator : HonestVerifierSimulator ambient StmtIn protocol) (stmt : StmtIn) :
+    simulatedCore hash p (δ := δ) protocol codec sampler viewSimulator stmt =ᵈ (do
+      let salt ← uniformSalt (U := U) δ
+      let sponge0 ← simulateQ (hashImpl hash) (DuplexSponge.start stmt)
+      let sponge ← simulateQ (fixedForward p) (sponge0.absorb salt.toList)
+      let some view ← viewSimulator stmt | return none
+      let program ← compileFixed p protocol codec sampler view.2.1.1 sponge
+      pure (some ((salt, view.1), program))) := by
+  let finish (salt : Vector U δ) (sponge : CanonicalDuplexSponge U)
+      (view : Option (HonestVerifierView ambient protocol)) :
+      ProbComp (Option (Proof U δ protocol × PermutationProgram U)) := do
+    let some view := view | return none
+    let program ← compileFixed p protocol codec sampler view.2.1.1 sponge
+    pure (some ((salt, view.1), program))
+  refine EvalDistEq.trans (my := (viewSimulator stmt >>= fun view => do
+    let salt ← uniformSalt (U := U) δ
+    let sponge0 ← simulateQ (hashImpl hash) (DuplexSponge.start stmt)
+    let sponge ← simulateQ (fixedForward p) (sponge0.absorb salt.toList)
+    finish salt sponge view)) ?_ ?_
+  · unfold simulatedCore
+    refine EvalDistEq.bind_right _ fun view => ?_
+    cases view with
+    | none =>
+      apply EvalDistEq.symm
+      refine (EvalDistEq.bind_right (uniformSalt (U := U) δ)
+        (g := fun _ => pure none) fun salt => ?_).trans (OracleComp.EvalDistEq.bind_const _ _)
+      refine (EvalDistEq.bind_right (simulateQ (hashImpl hash) (DuplexSponge.start stmt))
+        (g := fun _ => pure none) fun sponge0 => ?_).trans (OracleComp.EvalDistEq.bind_const _ _)
+      exact OracleComp.EvalDistEq.bind_const (simulateQ (fixedForward p)
+        (sponge0.absorb salt.toList)) (pure none)
+    | some => exact EvalDistEq.rfl
+  · refine (OracleComp.EvalDistEq.bind_bind_swap _ _ _).trans ?_
+    refine EvalDistEq.bind_right _ fun salt => ?_
+    refine (OracleComp.EvalDistEq.bind_bind_swap _ _ _).trans ?_
+    refine EvalDistEq.bind_right _ fun sponge0 => ?_
+    exact OracleComp.EvalDistEq.bind_bind_swap _ _ (fun view sponge => finish salt sponge view)
+
+private theorem leadingSponge_tv_le (ambImpl : QueryImpl ambient ProbComp)
+    (p : Equiv.Perm (CanonicalSpongeState U)) {δ : Nat} (protocol : Protocol)
+    (codec : Codec protocol U) (sampler : ChallengeSampler protocol codec)
+    [∀ c, SampleableType (challengeSpec plainRoles protocol c)]
+    {WitIn StmtOut WitOut : Type} (R : Reduction ambient protocol StmtIn WitIn StmtOut WitOut)
+    (viewSimulator : HonestVerifierSimulator ambient StmtIn protocol) (stmt : StmtIn) (wit : WitIn)
+    (bias : Codec.PathBias protocol codec) (hsampler : SamplesUniformPreimages codec sampler)
+    (hrounds : NondegenerateRounds protocol codec) (salt : Vector U δ)
+    (sponge : CanonicalDuplexSponge U)
+    (hcursor : sponge.squeezePos = Fin.last (SpongeSize.R U)) :
+    discreteTVDist
+      (do let r ← hybridSponge (QueryImpl.id' unifSpec + ambImpl) p protocol codec
+            (R.prover stmt wit) sponge
+          pure (some ((salt, r.1), r.2) : Option (Proof U δ protocol × PermutationProgram U)))
+      (do let some view ← viewSimulator stmt | return none
+          let program ← compileFixed p protocol codec sampler view.2.1.1 sponge
+          pure (some ((salt, view.1), program))) ≤
+      discreteTVDist (some <$> R.honestVerifierView (StatefulOracle.ofStateless ambImpl) stmt wit)
+        (viewSimulator stmt) + bias.total := by
+  let impl := QueryImpl.id' unifSpec + ambImpl
+  let draw := fun c => $ᵗ (challengeSpec plainRoles protocol c)
+  let wrap := fun (r : Path protocol × PermutationProgram U) =>
+    (pure (some ((salt, r.1), r.2)) : ProbComp (Option (Proof U δ protocol × PermutationProgram U)))
+  refine (discreteTVDist.triangle _
+    (simulatedSponge impl p protocol codec sampler (R.prover stmt wit) draw sponge >>= wrap)
+    _).trans ?_
+  rw [add_comm (discreteTVDist
+    (some <$> R.honestVerifierView (StatefulOracle.ofStateless ambImpl) stmt wit)
+    (viewSimulator stmt)) (bias.total : ℝ)]
+  refine add_le_add ?_ ?_
+  · refine (discreteTVDist.bind_le
+      (hybridSponge impl p protocol codec (R.prover stmt wit) sponge)
+      (simulatedSponge impl p protocol codec sampler (R.prover stmt wit) draw sponge) wrap).trans ?_
+    exact hybridSponge_tv_simulatedSponge_le impl p protocol codec sampler (R.prover stmt wit)
+      draw sponge bias.bound bias.allowances hsampler (fun node => decode_tv_uniform_le bias node)
+      bias.covers hrounds.alternates hrounds.messagePositive
+      (fun _ => hcursor)
+  · let kernel (tr : Transcript protocol) :
+        ProbComp (Option (Proof U δ protocol × PermutationProgram U)) := do
+      let program ← compileFixed p protocol codec sampler tr sponge
+      pure (some ((salt, tr.path), program))
+    let finish (view : Option (HonestVerifierView ambient protocol)) :
+        ProbComp (Option (Proof U δ protocol × PermutationProgram U)) :=
+      match view with
+      | none => pure none
+      | some v => kernel v.2.1.1
+    have hleft : (simulatedSponge impl p protocol codec sampler (R.prover stmt wit) draw
+        sponge >>= wrap) =ᵈ
+        ((some <$> R.honestVerifierView (StatefulOracle.ofStateless ambImpl) stmt wit) >>=
+          finish) := by
+      have hs := (simulatedSponge_evalDistEq impl p protocol codec sampler (R.prover stmt wit)
+        draw sponge).bind_left wrap
+      refine hs.trans ?_
+      rw [bind_map_left]
+      have hproj := (honestTranscript_ofStateless ambImpl R stmt wit).bind_left kernel
+      simpa only [kernel, wrap, bind_map_left, bind_assoc, LawfulMonad.pure_bind, finish]
+        using hproj.symm
+    have hright :
+        (do let some view ← viewSimulator stmt | return none
+            let program ← compileFixed p protocol codec sampler view.2.1.1 sponge
+            pure (some ((salt, view.1), program))) = viewSimulator stmt >>= finish := by
+      apply bind_congr
+      intro view
+      rcases view with _ | ⟨_, ⟨⟨tr, rfl⟩, log⟩⟩
+      all_goals rfl
+    rw [discreteTVDist.congr_evalDistEq hleft EvalDistEq.rfl, hright]
+    exact discreteTVDist.bind_le _ _ finish
+
+/-- For fixed oracles, changing from the programmed prover to the simulator costs the
+native honest-verifier view distance and the codec's decoder-bias allowances. -/
 theorem hybridCore_tv_simulatedCore_le (ambImpl : QueryImpl ambient ProbComp)
     (hash : QueryImpl (StmtIn →ₒ Vector U (SpongeSize.C U)) Id)
-    (p : Equiv.Perm (CanonicalSpongeState U)) {δ : Nat} (schedule : StaticProtocol)
-    (codec : Codec schedule.toProtocol U) (sampler : ChallengeSampler schedule.toProtocol codec)
-    [∀ c, SampleableType (challengeSpec plainRoles schedule.toProtocol c)]
-    {WitIn : StmtIn → Type} {StmtOut : Path schedule.toProtocol → Type}
-    {ProverOut : Transcript plainRoles schedule.toProtocol → Type}
-    (R : Interactive.Reduction ambient schedule.toProtocol StmtIn WitIn StmtOut ProverOut)
-    (viewSimulator : HonestVerifierSimulator StmtIn schedule.toProtocol) (stmt : StmtIn)
-    (wit : WitIn stmt) (bias : Codec.PositionBias schedule codec)
-    (hsampler : SamplesUniformPreimages codec sampler)
-    (hrounds : NondegenerateRounds schedule codec) :
-    discreteTVDist (hybridCore ambImpl hash p (δ := δ) schedule codec stmt (R.prover stmt wit))
-      (simulatedCore hash p schedule.toProtocol codec sampler viewSimulator stmt) ≤
-      discreteTVDist (R.honestVerifierView (StatefulOracle.ofStateless ambImpl) stmt wit)
+    (p : Equiv.Perm (CanonicalSpongeState U)) {δ : Nat} (protocol : Protocol)
+    (codec : Codec protocol U) (sampler : ChallengeSampler protocol codec)
+    [∀ c, SampleableType (challengeSpec plainRoles protocol c)]
+    {WitIn StmtOut WitOut : Type} (R : Reduction ambient protocol StmtIn WitIn StmtOut WitOut)
+    (viewSimulator : HonestVerifierSimulator ambient StmtIn protocol) (stmt : StmtIn) (wit : WitIn)
+    (bias : Codec.PathBias protocol codec) (hsampler : SamplesUniformPreimages codec sampler)
+    (hrounds : NondegenerateRounds protocol codec) :
+    discreteTVDist
+      (some <$> hybridCore ambImpl hash p (δ := δ) protocol codec stmt (R.prover stmt wit))
+      (simulatedCore hash p protocol codec sampler viewSimulator stmt) ≤
+      discreteTVDist (some <$> R.honestVerifierView (StatefulOracle.ofStateless ambImpl) stmt wit)
         (viewSimulator stmt) + bias.total := by
-  have hreal : hybridCore ambImpl hash p (δ := δ) schedule codec stmt (R.prover stmt wit) =ᵈ
+  have hreal : hybridCore ambImpl hash p (δ := δ) protocol codec stmt (R.prover stmt wit) =ᵈ
       (do
         let salt ← uniformSalt (U := U) δ
         let sponge0 ← simulateQ (hashImpl hash) (DuplexSponge.start stmt)
         let sponge ← simulateQ (fixedForward p) (sponge0.absorb salt.toList)
-        let r ← hybridSponge (QueryImpl.id' unifSpec + ambImpl) p schedule codec
+        let r ← hybridSponge (QueryImpl.id' unifSpec + ambImpl) p protocol codec
           (R.prover stmt wit) sponge
         pure ((salt, r.1), r.2)) :=
     OracleComp.EvalDistEq.bind_bind_swap _ _ _
-  have hsim : simulatedCore hash p (δ := δ) schedule.toProtocol codec sampler viewSimulator
-      stmt =ᵈ (do
-        let salt ← uniformSalt (U := U) δ
-        let sponge0 ← simulateQ (hashImpl hash) (DuplexSponge.start stmt)
-        let sponge ← simulateQ (fixedForward p) (sponge0.absorb salt.toList)
-        let view ← viewSimulator stmt
-        let program ← compileFixed p schedule.toProtocol codec sampler view.2.1 sponge
-        pure ((salt, view.1), program)) := by
-    refine (OracleComp.EvalDistEq.bind_bind_swap _ _ _).trans ?_
-    refine EvalDistEq.bind_right _ fun salt => ?_
-    refine (OracleComp.EvalDistEq.bind_bind_swap _ _ _).trans ?_
-    refine EvalDistEq.bind_right _ fun sponge0 => ?_
-    exact OracleComp.EvalDistEq.bind_bind_swap _ _ _
-  rw [discreteTVDist.congr_evalDistEq hreal hsim]
+  rw [discreteTVDist.congr_evalDistEq (EvalDistEq.map_congr some hreal)
+    (simulatedCore_swap hash p protocol codec sampler viewSimulator stmt)]
+  simp only [_root_.map_bind, LawfulApplicative.map_pure]
   have hnonneg : (0 : ℝ) ≤ discreteTVDist
-      (R.honestVerifierView (StatefulOracle.ofStateless ambImpl) stmt wit) (viewSimulator stmt) +
-      (bias.total : ℝ) := add_nonneg (discreteTVDist.nonneg _ _) (NNReal.coe_nonneg _)
+      (some <$> R.honestVerifierView (StatefulOracle.ofStateless ambImpl) stmt wit)
+      (viewSimulator stmt) + (bias.total : ℝ) :=
+    add_nonneg (discreteTVDist.nonneg _ _) (NNReal.coe_nonneg _)
   refine discreteTVDist.bind_bind_le_of_forall_le _ _ _ hnonneg fun salt => ?_
   refine discreteTVDist.bind_bind_le_of_support _ _ _ _ fun sponge0 hsponge0 => ?_
   refine discreteTVDist.bind_bind_le_of_support _ _ _ _ fun sponge hsponge => ?_
-  let impl := QueryImpl.id' unifSpec + ambImpl
-  let k := fun (r : Path schedule.toProtocol × PermutationProgram U) =>
-    (pure ((salt, r.1), r.2) : ProbComp (Proof U δ schedule.toProtocol × PermutationProgram U))
-  let g := fun (view : HonestVerifierView schedule.toProtocol) => (do
-    let program ← compileFixed p schedule.toProtocol codec sampler view.2.1 sponge
-    pure (view.1, program) : ProbComp (Path schedule.toProtocol × PermutationProgram U))
-  have hM : (do
-      let view ← viewSimulator stmt
-      let program ← compileFixed p schedule.toProtocol codec sampler view.2.1 sponge
-      pure ((salt, view.1), program) : ProbComp (Proof U δ schedule.toProtocol ×
-        PermutationProgram U)) = (viewSimulator stmt >>= g) >>= k := by
-    simp only [g, k, bind_assoc, LawfulMonad.pure_bind]
-  rw [hM]
-  refine (discreteTVDist.bind_le _ _ _).trans ?_
-  let draw := fun c => $ᵗ (challengeSpec plainRoles schedule.toProtocol c)
-  refine (discreteTVDist.triangle _
-    (simulatedSponge impl p schedule codec sampler (R.prover stmt wit) draw sponge) _).trans ?_
-  rw [add_comm]
-  refine add_le_add ?_ ?_
-  · rw [discreteTVDist.congr_evalDistEq (simulatedSponge_evalDistEq impl p schedule codec sampler
-      (R.prover stmt wit) draw sponge) EvalDistEq.rfl, honestVerifierView_ofStateless]
-    have hview : (do
-        let tr ← interact impl schedule.toProtocol (R.prover stmt wit) draw
-        let program ← compileFixed p schedule.toProtocol codec sampler tr sponge
-        pure (tr.path, program)) =
-        ((fun tr => (⟨tr.path, toPlainView schedule.toProtocol tr⟩ :
-          HonestVerifierView schedule.toProtocol)) <$>
-          interact impl schedule.toProtocol (R.prover stmt wit) draw) >>= g := by
-      rw [bind_map_left]
-      rfl
-    rw [hview]
-    exact discreteTVDist.bind_le _ _ _
-  · have hB := hybridSponge_tv_simulatedSponge_le impl p schedule codec sampler
-      (R.prover stmt wit) draw sponge bias.bound hsampler
-      (fun node => decode_tv_uniform_le bias node)
-      (challengesSeparated_of_alternating schedule hrounds.alternates)
-      hrounds.messagePositive
-      (fun _ => absorb_squeezePos p _ sponge0
-        (Or.inr (start_squeezePos hash stmt sponge0 hsponge0)) sponge hsponge)
-    refine hB.trans (le_of_eq ?_)
-    simp [Codec.PositionBias.total]
+  exact leadingSponge_tv_le ambImpl p protocol codec sampler R viewSimulator stmt wit bias
+    hsampler hrounds salt sponge (absorb_squeezePos p _ sponge0
+      (Or.inr (start_squeezePos hash stmt sponge0 hsponge0)) sponge hsponge)
 
 end Bound
 
