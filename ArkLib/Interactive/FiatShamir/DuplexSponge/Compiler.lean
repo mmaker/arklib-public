@@ -11,10 +11,15 @@ public import ArkLib.Interactive.NonInteractive.Basic
 /-!
 # Duplex-sponge Fiat–Shamir compiler
 
-Inspired by [CO25, Construction 4.3], the compiler turns a reduction over a plain protocol tree
-into a salted one-message reduction. The prover runs every move on the branch selected by its
-messages and computes the source reduction's output statement and witness. The verifier
-reconstructs the source transcript from the salt and the prover-message path.
+The compiler turns a reduction over a plain protocol tree into a salted one-message reduction.
+The prover follows the branch selected by its messages, then computes the source reduction's
+output statement and witness. The verifier reconstructs the transcript from the salt and the
+prover-message path.
+
+The prover in [CO25, Construction 4.3] omits the final absorb and squeeze. This compiler absorbs
+every prover message and squeezes every verifier message, including the final ones. It runs
+trailing verifier-message handlers and the terminal computation so their ambient oracle effects
+are visible to the verifier.
 
 ## Main definitions
 
