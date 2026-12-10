@@ -851,11 +851,13 @@ public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.LazyDominatio
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.LazySponge
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.LazySpongeEquiv
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.SpongeTable
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.StaticProtocol
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.TraceTransform
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.VerifierCoupling
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.WordGameBound
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.WordGames
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Soundness.WordIntertwining
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.StaticCodec
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.ZeroKnowledge
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.ZeroKnowledge.AbsorbTrace
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.ZeroKnowledge.CapacityForestBound

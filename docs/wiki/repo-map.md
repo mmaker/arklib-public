@@ -81,7 +81,9 @@ home_page/            site assets and assembled website root
   hybrid proofs under `ZeroKnowledge/`. The public theorems are in `ZeroKnowledge.lean`.
   Their branchwise round and decoder conditions live in `Nondegeneracy.lean` and
   `DecoderBias.lean`. The auxiliary soundness hybrids and protocol-dependent DSFS query
-  and trace transformations live in `Soundness/`. The first zero-knowledge hybrid uses
+  and trace transformations live in `Soundness/`. `StaticCodec.lean` describes the fixed
+  schedules used by the soundness analysis. `SaltedVerifier.lean` prepends the salt to
+  the source verifier. The first zero-knowledge hybrid uses
   the lazy permutation trace in
   `ArkLib/Security/PermutationProgramming/PermutationTrace.lean`.
 - `ProofSystem/Sumcheck/` contains native Sumcheck statements and arithmetic (`Types`,

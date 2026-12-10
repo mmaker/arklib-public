@@ -25,7 +25,7 @@ coupling of the sponge and word views).
 
 namespace Interactive.DuplexSponge
 
-open OracleComp OracleSpec Oracle Interaction PFunctor FreeM Interaction.TwoParty.Lens
+open OracleComp OracleSpec Interaction PFunctor FreeM Interaction.TwoParty.Lens
 
 variable {ι StmtIn U : Type} {ambient : OracleSpec ι} [SpongeSize U] [SpongeUnit U] {δ : Nat}
   [VCVCompatible StmtIn] [VCVCompatible U] [∀ n, SampleableType (Vector U n)]
@@ -38,8 +38,8 @@ theorem prEvent_soundnessProgram_le_wordDirect {StmtOut : Type} (schedule : Stat
     [DecidableEq (ChallengeNode plainRoles schedule.toProtocol)] (sc : StaticCodec U schedule)
     [Codec.MessageParser (StaticCodec.toCodec schedule sc)]
     (haligned : sc.ChallengesAligned) (world : StatefulOracle unifSpec ambient)
-    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn (fun _ => StmtOut))
-    {ProverOut : Transcript plainRoles (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
+    (V : Interactive.Verifier ambient schedule.toProtocol StmtIn StmtOut)
+    {ProverOut : Transcript (Protocol.narg (Proof U δ schedule.toProtocol)) → Type}
     (adv : AdaptiveProver (ambient + duplexSpongeOracle StmtIn U) StmtIn
       (Protocol.narg (Proof U δ schedule.toProtocol)) ProverOut)
     (event : Option (StmtIn × StmtOut) → Prop) :

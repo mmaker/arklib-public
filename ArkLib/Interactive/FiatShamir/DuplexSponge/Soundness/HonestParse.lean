@@ -113,20 +113,6 @@ def _root_.Interactive.DuplexSponge.StaticProtocol.MessagesInhabited : StaticPro
   | .message X tail => Nonempty X ∧ tail.MessagesInhabited
   | .challenge _ tail => tail.MessagesInhabited
 
-private theorem alternatingSchedule_of_message {X : Type} {tail : StaticProtocol}
-    (h : alternatingSchedule (.message X tail)) : alternatingSchedule tail := by
-  cases tail with
-  | done => trivial
-  | message => exact h.elim
-  | challenge => exact h
-
-private theorem alternatingSchedule_of_challenge {C : Type} {tail : StaticProtocol}
-    (h : alternatingSchedule (.challenge C tail)) : alternatingSchedule tail := by
-  cases tail with
-  | done => trivial
-  | message => exact h
-  | challenge => exact h.elim
-
 /-- On a schedule with inhabited message types, the round conditions of `NondegenerateRounds`
 imply alignment: alternation puts a message between two challenges, and that message has
 positive size. Inhabited message types are needed because `NondegenerateRounds` constrains only
@@ -135,19 +121,19 @@ unconstrained. The converse fails: two adjacent messages before a challenge are 
 not alternate. -/
 theorem challengesAligned_of_nondegenerateRounds : ∀ {schedule : StaticProtocol}
     (sc : StaticCodec U schedule), schedule.MessagesInhabited →
-      NondegenerateRounds schedule (toCodec schedule sc) → sc.ChallengesAligned
+      NondegenerateRounds schedule.toProtocol (toCodec schedule sc) → sc.ChallengesAligned
   | _, .done, _, _ => trivial
   | _, .message size _ _ next, ⟨⟨x⟩, hinh⟩, ⟨halt, hpos⟩ => by
       have hsize : 0 < size := hpos ⟨.inl (), rfl⟩
       have htail := challengesAligned_of_nondegenerateRounds next hinh
-        ⟨alternatingSchedule_of_message halt, fun node => hpos ⟨.inr ⟨x, node.1⟩, node.2⟩⟩
+        ⟨(halt x).2, fun node => hpos ⟨.inr ⟨x, node.1⟩, node.2⟩⟩
       simpa [ChallengesAligned, AlignedFrom] using htail
   | _, .challenge _ _ _ .done, _, _ => ⟨rfl, trivial⟩
-  | _, .challenge _ _ _ (.challenge _ _ _ _), _, ⟨halt, _⟩ => halt.elim
+  | _, .challenge _ _ _ (.challenge _ _ _ _), _, ⟨halt, _⟩ => (halt.1 trivial).elim
   | _, .challenge _ _ _ (.message size _ _ next), ⟨⟨x⟩, hinh⟩, ⟨halt, hpos⟩ => by
       have hsize : 0 < size := hpos ⟨.inr ⟨⟨⟩, .inl ()⟩, rfl⟩
       have htail := challengesAligned_of_nondegenerateRounds next hinh
-        ⟨alternatingSchedule_of_message (alternatingSchedule_of_challenge halt),
+        ⟨(halt.2 x).2,
           fun node => hpos ⟨.inr ⟨⟨⟩, .inr ⟨x, node.1⟩⟩, node.2⟩⟩
       refine ⟨rfl, ?_⟩
       simpa [ChallengesAligned, AlignedFrom, hsize] using htail
@@ -364,7 +350,8 @@ theorem simulateQ_squeeze (impl : PartialSpongePermutation U) :
   | sponge, 0 => rfl
   | sponge, len + 1 => by
       rw [DuplexSponge.squeeze.eq_2]
-      split_ifs with h <;> simp only at h
+      simp only [DuplexSponge.squeezeOne, LawfulMonad.pure_bind]
+      split_ifs with h
       · simp only [simulateQ_bind, simulateQ_HasQuery_query, simulateQ_pure, List.replicate_succ,
           runSpongeOps, spongeOpStep, h, ite_true]
         cases impl sponge.state with
