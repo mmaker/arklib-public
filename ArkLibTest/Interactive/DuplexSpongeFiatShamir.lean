@@ -502,21 +502,21 @@ private theorem firstHybrid_bound {Output : Type}
 /-- A two-byte salt at rate one is counted as a two-byte guess in the full-salt bound. -/
 private theorem firstHybrid_fullSalt_bound {Output : Type}
     (adv : NARG.ZKDistinguisher (ambient + duplexSpongeOracle Unit UInt8) input
-      (DuplexSponge.Proof UInt8 2 schedule.toProtocol) Output)
+      (DuplexSponge.Proof UInt8 2 protocol) Output)
     (hQ : adv.choose.IsQueryBoundP
       (fun q => publicPermutationQuery (ambient := ambient) (StmtIn := Unit) (U := UInt8) q = true)
       3) :
     discreteTVDist
       (NARG.zkRealExp maskedCompiled (idealWorldWith (.ofStateless ambientImpl)).toStatefulOracle
-        (fun _ w => w) adv)
-      (FirstHybrid.programmedHonestGame schedule codec (liftM (uniformSalt 2)) maskedSource
-        (fun _ w => w) adv (.ofStateless ambientImpl)) ≤ 16387 / 65536 := by
-  have h := FullSaltBound.zkRealExp_tv_programmedHonestGame_le_fullSalt (δ := 2) schedule codec
-    maskedSource (fun _ w => w) adv (.ofStateless ambientImpl) 3
-    (rateBlocks UInt8 2 + honestBudget UInt8 schedule sizes) hQ
-    fun stmt wit => HonestBudget.runProverFromStartTagged_bound schedule codec sizes hasSizes _
+        adv)
+      (FirstHybrid.programmedHonestGame protocol codec (liftM (uniformSalt 2)) maskedSource
+        adv (.ofStateless ambientImpl)) ≤ 16387 / 65536 := by
+  have h := FullSaltBound.zkRealExp_tv_programmedHonestGame_le_fullSalt (δ := 2) codec
+    maskedSource adv (.ofStateless ambientImpl) 3
+    (rateBlocks UInt8 2 + 3) hQ
+    fun stmt wit => HonestBudget.runProverFromStartTagged_bound codec 3 hasBudget _
       stmt (maskedSource.prover stmt wit)
-  have hH : rateBlocks UInt8 2 + honestBudget UInt8 schedule sizes = 5 := rfl
+  have hH : rateBlocks UInt8 2 + 3 = 5 := rfl
   have hC : SpongeSize.C UInt8 = 1 := rfl
   rw [hH, hC, card_UInt8] at h
   refine h.trans (le_of_eq ?_)
@@ -529,8 +529,8 @@ witness plus a uniform byte. The codec decodes by the identity, so the decoder b
 With `δ = 2`, rate `1` and capacity `1`, the honest budget is `⌈2/1⌉ + 1 + 1 + 1 = 5`, and the
 compiled prover is zero knowledge. -/
 
-private instance (c : ChallengeNode plainRoles schedule.toProtocol) :
-    SampleableType (challengeSpec plainRoles schedule.toProtocol c) :=
+private instance (c : ChallengeNode plainRoles protocol) :
+    SampleableType (challengeSpec plainRoles protocol c) :=
   match c with
   | ⟨.inr ⟨_, .inl _⟩, _⟩ => inferInstanceAs (SampleableType Word)
 
@@ -553,32 +553,66 @@ private theorem mask_bijective (w : UInt8) :
       obtain rfl : i = 0 := by omega
       simp
 
+private theorem maskedVerifier_run (stmt : Unit) (tr : Transcript protocol) :
+    (maskedSource.verifier.verify stmt tr).run =
+      pure (if (show Word from tr.2.1) == tr.2.2.1 then some () else none) := by
+  change (if (show Word from tr.2.1) == tr.2.2.1 then pure () else failure :
+    OptionT (OracleComp ambient) Unit).run = _
+  split <;> rfl
+
+private def viewWithEmptyLog (tr : Transcript protocol) : HonestVerifierView ambient protocol :=
+  ⟨tr.path, ⟨tr, rfl⟩, []⟩
+
+/-- The masked source verifier makes no oracle queries when deciding. -/
+private theorem maskedSource_viewLaw (stmt : Unit) (w : UInt8) :
+    maskedSource.honestVerifierView (.ofStateless ambientImpl) stmt w =ᵈ
+      viewWithEmptyLog <$> HonestInteraction.interact (QueryImpl.id' unifSpec + ambientImpl)
+        protocol (maskedSource.prover stmt w)
+        (fun c => $ᵗ (challengeSpec plainRoles protocol c)) := by
+  have h := HonestInteraction.honestTranscript_ofStateless ambientImpl maskedSource stmt w
+  refine EvalDistEq.trans ?_ (h.map_congr viewWithEmptyLog)
+  let : MeasurableSpace (HonestVerifierView ambient protocol) := ⊤
+  apply EvalDistEq.of_evalDist_eq
+  apply congrArg evalDist
+  unfold Reduction.honestVerifierView
+  have hrun :
+      ((StatefulOracle.ofStateless ambientImpl).prod
+        (.fresh (challengeSpec plainRoles protocol))).experiment (maskedSource.viewProgram stmt w) =
+        simulateQ (QueryImpl.id' unifSpec + (ambientImpl + uniformSampleImpl))
+          (maskedSource.viewProgram stmt w) :=
+    (StatefulOracle.experiment_stateless_withImports (pure PUnit.unit) ambientImpl
+      uniformSampleImpl _).trans (LawfulMonad.pure_bind _ _)
+  rw [hrun, Reduction.viewProgram_eq_bind, simulateQ_bind]
+  simp only [Functor.map_map, _root_.map_bind]
+  refine bind_congr fun result => ?_
+  rw [maskedVerifier_run]
+  simp [viewWithEmptyLog]
+
 /-- The masked prover's view is simulated exactly. -/
 private theorem maskedSource_hvzk :
-    maskedSource.hvzkWith (.ofStateless ambientImpl) input (fun _ w => w)
+    maskedSource.hvzkWith (.ofStateless ambientImpl) input
       maskedViewSimulator (fun _ => 0) := by
   intro stmt w _
   apply le_of_eq
   rw [discreteTVDist.eq_zero_of_evalDistEq ?_, ENNReal.ofReal_zero]
-  rw [HonestInteraction.honestVerifierView_ofStateless]
-  simp only [schedule, StaticProtocol.toProtocol, HonestInteraction.interact, maskedSource,
-    simulateQ_bind, samplePrivateUniform_run, bind_assoc, LawfulMonad.pure_bind,
-    _root_.map_bind]
-  let clean : ProbComp (HonestVerifierView schedule.toProtocol) := do
+  refine (EvalDistEq.map_congr some (maskedSource_viewLaw stmt w)).trans ?_
+  simp only [protocol, HonestInteraction.interact, maskedSource,
+    simulateQ_bind, samplePrivateUniform_run, bind_assoc, LawfulMonad.pure_bind]
+  let clean : ProbComp (Option (HonestVerifierView ambient protocol)) := do
     let r ← $ᵗ UInt8
     let challenge ← $ᵗ Word
-    pure (maskedView #v[r + w] challenge)
+    pure (some (maskedView #v[r + w] challenge))
   let mask : UInt8 → Word := fun r => #v[r + w]
   have hshape : clean = (mask <$> ($ᵗ UInt8)) >>= (fun m => do
       let challenge ← $ᵗ Word
-      pure (maskedView m challenge)) := by
+      pure (some (maskedView m challenge))) := by
     rw [bind_map_left]
   refine EvalDistEq.trans (my := clean) (EvalDistEq.refl _) ?_
   rw [hshape]
   exact EvalDistEq.bind_left
     (SampleableType.map_uniformSample_evalDistEq_of_bijective (f := mask) (mask_bijective w)) _
 
-private theorem decode_bijective (node : ChallengeNode plainRoles schedule.toProtocol) :
+private theorem decode_bijective (node : ChallengeNode plainRoles protocol) :
     Function.Bijective (codec.decode node) :=
   match node with
   | ⟨.inl _, h⟩ => nomatch h
@@ -586,32 +620,38 @@ private theorem decode_bijective (node : ChallengeNode plainRoles schedule.toPro
   | ⟨.inr ⟨_, .inr ⟨⟨⟩, node⟩⟩, _⟩ => nomatch node
 
 /-- The identity decoder has no bias. -/
-private noncomputable def bias : Codec.PositionBias schedule codec where
+private noncomputable def bias : Codec.PathBias protocol codec where
   bound _ := 0
+  allowances := [0]
+  covers := fun _ => ⟨le_rfl, fun _ => trivial⟩
   decode_isBiased node := by
     rw [discreteTVDist.eq_zero_of_evalDistEq
       (SampleableType.map_uniformSample_evalDistEq_of_bijective
-        (β := challengeSpec plainRoles schedule.toProtocol node) (decode_bijective node)).symm]
+        (β := challengeSpec plainRoles protocol node) (decode_bijective node)).symm]
     simp
+
+private theorem nondegenerate : NondegenerateRounds protocol codec := by
+  refine ⟨?_, fun _ => Nat.one_pos⟩
+  change ∀ _ : Word, ¬ False ∧ ¬ False ∧ ∀ _ : Word, ¬ False ∧ True
+  simp
 
 /-- The compiled masked prover is zero knowledge against a chooser with `Q` public permutation
 queries, with error `min 1 (Q/256 + 5 (2Q + 5)/256)`. -/
 private theorem zeroKnowledge_bound (Q : Nat) :
     NARG.zeroKnowledgeWith maskedCompiled (idealWorldWith (.ofStateless ambientImpl)) input
-      (fun _ w => w)
       (fun q => publicPermutationQuery (ambient := ambient) (StmtIn := Unit) (U := UInt8) q = true)
       Q maskedSimulator
       (ENNReal.ofReal (min 1 ((Q : ℝ) / 256 + ((5 * (2 * Q + 5) : ℕ) : ℝ) / 256))) := by
-  have h := Reduction.duplexSpongeFiatShamir_zeroKnowledgeWith (δ := 2) schedule codec
-    (ChallengeSampler.uniform codec) maskedSource input (fun _ w => w) ambientImpl
+  have h := Reduction.duplexSpongeFiatShamir_zeroKnowledgeWith (δ := 2) protocol codec
+    (ChallengeSampler.uniform codec) maskedSource input ambientImpl
     maskedViewSimulator 0 (by simpa using maskedSource_hvzk) bias
     (ProgrammedHonestSponge.samplesUniformPreimages_uniform codec)
-    ⟨trivial, fun _ => Nat.one_pos⟩ sizes hasSizes Q
-  have hH : rateBlocks UInt8 2 + honestBudget UInt8 schedule sizes = 5 := rfl
-  have hb : bias.total = 0 := by simp [Codec.PositionBias.total, bias]
+    nondegenerate 3 hasBudget Q
+  have hH : rateBlocks UInt8 2 + 3 = 5 := rfl
+  have hb : bias.total = 0 := by simp [Codec.PathBias.total, bias]
   have hR : SpongeSize.R UInt8 = 1 := rfl
   have hC : SpongeSize.C UInt8 = 1 := rfl
-  have herr : zeroKnowledgeError UInt8 2 Q (rateBlocks UInt8 2 + honestBudget UInt8 schedule sizes)
+  have herr : zeroKnowledgeError UInt8 2 Q (rateBlocks UInt8 2 + 3)
       0 bias.total = min 1 ((Q : ℝ) / 256 + ((5 * (2 * Q + 5) : ℕ) : ℝ) / 256) := by
     rw [zeroKnowledgeError, hH, hb, hR, hC, card_UInt8]
     norm_num
@@ -621,7 +661,6 @@ private theorem zeroKnowledge_bound (Q : Nat) :
 -- Three chooser queries cost at most `3/256 + 55/256 = 29/128`.
 example :
     NARG.zeroKnowledgeWith maskedCompiled (idealWorldWith (.ofStateless ambientImpl)) input
-      (fun _ w => w)
       (fun q => publicPermutationQuery (ambient := ambient) (StmtIn := Unit) (U := UInt8) q = true)
       3 maskedSimulator (ENNReal.ofReal (29 / 128)) := by
   have h := zeroKnowledge_bound 3

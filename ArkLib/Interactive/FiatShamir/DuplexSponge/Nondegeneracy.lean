@@ -6,15 +6,20 @@ Authors: Chung Thai Nguyen, Yuxi Zheng, Michele Orrù
 module
 
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Codec
-public import ArkLib.Interactive.FiatShamir.DuplexSponge.StaticProtocol
 
 /-!
-# Nondegenerate duplex-sponge schedules
+# Nondegenerate duplex-sponge rounds
 
-Two of the round conditions of [CO25, Section 5] for a static schedule and a codec: adjacent moves
-alternate between the parties, and every prover message has a positive encoded length. The
-zero-knowledge proof uses these two; the paper's other conditions, that both parties move and
-that every challenge has a positive length, are not needed.
+The zero-knowledge proof uses two round conditions from [CO25, §5]. Along each path, the
+moves alternate, and the prover messages have positive encoded length. For a path starting
+with a prover message and ending with a verifier message, the corresponding sponge operations
+are `A(ℓ_P(1)), S(ℓ_V(1)), …, A(ℓ_P(k)), S(ℓ_V(k))`, where `ℓ_P(i) > 0`.
+The path may also begin with a verifier message or end with a prover message.
+
+## Main definitions
+
+* `alternatingSchedule`: alternation along every path of the protocol.
+* `NondegenerateRounds`: alternation together with positive encoded prover-message lengths.
 
 ## References
 
@@ -25,26 +30,33 @@ that every challenge has a positive length, are not needed.
 
 namespace Interactive.DuplexSponge
 
-open Interaction.TwoParty.Lens
+open Interaction PFunctor FreeM Interaction.TwoParty.Lens
 
-/-- Adjacent moves of a static schedule belong to different parties. -/
-def alternatingSchedule : StaticProtocol → Prop
-  | .done => True
-  | .message _ tail =>
-      match tail with
-      | .message _ _ => False
-      | _ => alternatingSchedule tail
-  | .challenge _ tail =>
-      match tail with
-      | .challenge _ _ => False
-      | _ => alternatingSchedule tail
+/-- Whether the first move belongs to the prover. -/
+def startsWithMessage : Protocol → Prop
+  | .liftBind (.message _) _ => True
+  | _ => False
 
-/-- The round conditions that the zero-knowledge proof uses, from those of [CO25, Section 5]:
-adjacent moves of the schedule alternate between the parties, and every prover message has a
-positive encoded length. -/
-structure NondegenerateRounds {U : Type} (schedule : StaticProtocol)
-    (codec : Codec schedule.toProtocol U) : Prop where
-  alternates : alternatingSchedule schedule
-  messagePositive : ∀ node : MessageNode schedule.toProtocol, 0 < codec.messageSize node
+/-- Whether the first move belongs to the verifier. -/
+def startsWithChallenge : Protocol → Prop
+  | .liftBind (.challenge _) _ => True
+  | _ => False
+
+/-- Adjacent moves along every path belong to different parties. -/
+def alternatingSchedule : Protocol → Prop
+  | .pure _ => True
+  | .liftBind (.message _) rest =>
+      ∀ x, ¬ startsWithMessage (rest x) ∧ alternatingSchedule (rest x)
+  | .liftBind (.challenge _) rest =>
+      ¬ startsWithChallenge (rest ()) ∧ alternatingSchedule (rest ())
+
+/-- **[CO25, §5]** Moves alternate along every path, and each prover message occupies at least
+one encoded unit. -/
+structure NondegenerateRounds {U : Type} (protocol : Protocol)
+    (codec : Codec protocol U) : Prop where
+  /-- The prover and verifier alternate along each path. -/
+  alternates : alternatingSchedule protocol
+  /-- Every prover message has positive encoded length. -/
+  messagePositive : ∀ node : MessageNode protocol, 0 < codec.messageSize node
 
 end Interactive.DuplexSponge

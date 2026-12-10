@@ -280,28 +280,24 @@ along every protocol branch. `HonestBudget.runProverFromStartTagged_bound` adds
 
 ### Adaptive zero knowledge
 
-`Interactive.DuplexSponge.Reduction.duplexSpongeFiatShamir_zeroKnowledgeWith`, in
-`DuplexSponge/ZeroKnowledge.lean`, is adapted from [CO25, Theorem 7.1]. It states
-`Interactive.NARG.zeroKnowledgeWith` for the compiled reduction with a uniform salt and the
-simulator `zkSimulator`, when the ambient world is stateless, the reduction is honest-verifier zero
-knowledge (`Interactive.Reduction.hvzkWith`), the codec has a per-position decoder bias
-(`Interactive.DuplexSponge.Codec.PositionBias`), the challenge sampler draws uniform decoder
-preimages, the schedule alternates with positive message lengths
-(`Interactive.DuplexSponge.NondegenerateRounds`), and every encoded length depends only on its
-position. The error is the first-hybrid term capped at one, with `H` the honest permutation
-budget, plus the honest-verifier error and the sum of the decoder biases.
+`Interactive.DuplexSponge.Reduction.duplexSpongeFiatShamir_zeroKnowledgeWith` in
+`ZeroKnowledge.lean` adapts [CO25, Theorem 7.1]. The theorem uses a stateless ambient handler,
+an honest-verifier simulator, a uniform salt, and uniform decoder preimages. The codec must
+satisfy `NondegenerateRounds` along every branch and give a `Codec.PathBias` allowance for
+each verifier-message position reached on that branch. The total error adds the honest-verifier
+error and the total decoder bias to the first-hybrid bound capped at one.
 
-Two further bounds use the same simulator and the same honest-verifier and decoder terms.
-`Reduction.duplexSpongeFiatShamir_zeroKnowledgeWith_fullSalt` takes the smaller of the
-first-block bound and `min 1 (Q / |U|^δ + (Q + H)² / |U|^C)`.
-`Reduction.duplexSpongeFiatShamir_zeroKnowledgeWith_firstMessageBound` uses an empty salt and
-gives `min 1 (Q * μ + (Q + H)² / |U|^C)` for the first hop when the honest first prover
-message has point probabilities at most `μ` and all encoded verifier messages have positive
-length. These comparisons use the complete salt or first-message encoding, including when
-it spans multiple rate blocks.
+The first hybrid also admits a full-salt estimate
+`min 1 (Q / |U|^δ + (Q + H)² / |U|^C)`.
+`Reduction.duplexSpongeFiatShamir_zeroKnowledgeWith_fullSalt` takes its minimum with the
+first-block estimate. For a protocol starting with a prover message and an empty salt,
+`Reduction.duplexSpongeFiatShamir_zeroKnowledgeWith_firstMessageBound` uses
+`min 1 (Q * μ + (Q + H)² / |U|^C)` when every first-message value has probability at most
+`μ` on each related input. Both estimates use the full encoded prefix, including across
+rate-block boundaries.
 
-Only the chooser's permutation queries are counted. Hash queries, ambient queries and private
-coins are excluded. The
-second hybrid, `Interactive.DuplexSponge.SecondHybrid.programmedHonestGame_tv_zkSimExp_le`, bounds
-the programmed honest game against the simulated game. The blueprint remark
-`rem:dsfs_interaction_zk_comparison` lists the differences from [CO25, Theorem 7.1].
+`SecondHybrid.programmedHonestGame_tv_zkSimExp_le` gives the same second-hybrid bound for
+these results. It first resamples encodings in the decoder fibers, then changes the decoded
+verifier messages to uniform ones and applies the source honest-verifier guarantee. The source
+view includes the verifier log. The compiled simulator reads the transcript and propagates
+failure of the source simulator.

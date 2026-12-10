@@ -835,6 +835,9 @@ public import ArkLib.Interactive.FiatShamir.DuplexSponge.Nondegeneracy
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Programming
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Runner
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.Simulator
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.ZeroKnowledge
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.ZeroKnowledge.AbsorbTrace
+public import ArkLib.Interactive.FiatShamir.DuplexSponge.ZeroKnowledge.CapacityForestBound
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.ZeroKnowledge.CapacityMonitor
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.ZeroKnowledge.Defs
 public import ArkLib.Interactive.FiatShamir.DuplexSponge.ZeroKnowledge.EagerTable
