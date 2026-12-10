@@ -20,10 +20,10 @@ private instance : SpongeSize UInt8 where
 
 private abbrev Word := Vector UInt8 1
 
-private def schedule : StaticProtocol :=
-  .message Word (.challenge Word (.message Word .done))
+private def protocol : Protocol :=
+  .message Word fun _ => .challenge Word (.message Word fun _ => .done)
 
-private def codec : DuplexSponge.Codec schedule.toProtocol UInt8 where
+private def codec : DuplexSponge.Codec protocol UInt8 where
   messageSize _ := 1
   challengeSize _ := 1
   encode := fun ⟨node, h⟩ v =>
@@ -51,20 +51,20 @@ private def codec : DuplexSponge.Codec schedule.toProtocol UInt8 where
 
 private abbrev ambient : OracleSpec Unit := Unit →ₒ Vector UInt8 2
 
-private def source : Interactive.Proof ambient schedule.toProtocol Unit (fun _ => Unit) where
-  prover _ _ := pure ⟨#v[13], pure fun challenge => pure ⟨challenge, pure ()⟩⟩
-  verifier.decide _ _ view :=
-    let challenge : Word := view.val.2.1
-    if challenge == view.val.2.2.1 then pure () else failure
+private def source : Interactive.Proof ambient protocol Unit Unit where
+  prover _ _ := pure ⟨#v[13], pure fun challenge => pure ⟨challenge, pure ((), ())⟩⟩
+  verifier.verify _ tr :=
+    let challenge : Word := tr.2.1
+    if challenge == tr.2.2.1 then pure () else failure
 
-private def compiled := Reduction.duplexSpongeFiatShamir schedule source codec
+private def compiled := Reduction.duplexSpongeFiatShamir source codec
   2 (liftM (ambient.query ()))
 
 private abbrev Log := Array String
 
 private def publicImpl : QueryImpl (ambient + duplexSpongeOracle Unit UInt8) (StateM Log) where
   toFun
-    | .inl _ => fun log => (#v[7, 11], log.push "salt")
+    | .inl _ => fun log => (#v[7, 11], log.push "ambient")
     | .inr (.inl _) => fun log => (#v[0], log.push "hash")
     | .inr (.inr (.inl s)) => fun log => (s.map (· + 1), log.push "forward")
     | .inr (.inr (.inr s)) => fun log => (s.map (· - 1), log.push "inverse")
@@ -75,9 +75,9 @@ private def privateImpl : QueryImpl unifSpec (StateM Log) :=
 private def runProver :=
   (simulateQ (privateImpl + publicImpl) (compiled.prover () ())).run #[]
 
-private def runVerifier (proof : DuplexSponge.Proof UInt8 2 schedule.toProtocol) :=
-  let tr : Transcript plainRoles (Protocol.narg _) := ⟨proof, ()⟩
-  (simulateQ publicImpl (compiled.verifier.decide () tr.path (toPlainView _ tr)).run).run #[]
+private def runVerifier (proof : DuplexSponge.Proof UInt8 2 protocol) :=
+  let tr : Transcript (Protocol.narg _) := ⟨proof, ()⟩
+  (simulateQ publicImpl (compiled.verifier.verify () tr).run).run #[]
 
 -- The compiler's explicit source lift keeps private and ambient queries out of all public
 -- hash and permutation slots.
@@ -88,14 +88,14 @@ run_cmd do
     pure ()
   let (_, trace) := (simulateQ (privateImpl + publicImpl)
     (liftAmbient (StmtIn := Unit) (U := UInt8) sourceQueries)).run #[]
-  unless trace == #["uniform", "salt"] do
+  unless trace == #["uniform", "ambient"] do
     throwError "source queries reached wrong oracle slots: {trace}"
 
 -- Rate one forces three prover calls: the second salt byte, the first message, and the squeeze.
 run_cmd do
   let (out, trace) := runProver
   let proof := out.1
-  unless trace == #["hash", "salt", "forward", "forward", "forward"] do
+  unless trace == #["hash", "ambient", "forward", "forward", "forward"] do
     throwError "unexpected prover queries: {trace}"
   let response : Word := proof.2.2.2.1
   unless proof.1 == #v[7, 11] && response == #v[14] do
@@ -107,12 +107,11 @@ run_cmd do
   unless (runVerifier forged).1.isNone do
     throwError "the verifier accepted the inverse-permutation response"
 
-/-! A schedule that ends with a challenge: the prover stops after its message, without
-absorbing it or squeezing the trailing challenge, while the verifier recomputes that challenge. -/
+/-! The prover and verifier both process a trailing verifier message. -/
 
-private def trailingSchedule : StaticProtocol := .message Word (.challenge Word .done)
+private def trailingProtocol : Protocol := .message Word fun _ => .challenge Word .done
 
-private def trailingCodec : DuplexSponge.Codec trailingSchedule.toProtocol UInt8 where
+private def trailingCodec : DuplexSponge.Codec trailingProtocol UInt8 where
   messageSize _ := 1
   challengeSize _ := 1
   encode := fun ⟨node, h⟩ v =>
@@ -137,27 +136,27 @@ private def trailingCodec : DuplexSponge.Codec trailingSchedule.toProtocol UInt8
     | .inr ⟨_, .inr ⟨⟨⟩, node⟩⟩ => nomatch node
 
 private def trailingSource :
-    Interactive.Proof ambient trailingSchedule.toProtocol Unit (fun _ => Unit) where
-  prover _ _ := pure ⟨#v[13], pure fun _ => pure ()⟩
-  verifier.decide _ _ view :=
-    let challenge : Word := view.val.2.1
+    Interactive.Proof ambient trailingProtocol Unit Unit where
+  prover _ _ := pure ⟨#v[13], pure fun _ => pure ((), ())⟩
+  verifier.verify _ tr :=
+    let challenge : Word := tr.2.1
     if challenge == #v[14] then pure () else failure
 
 private def trailingCompiled :=
-  Reduction.duplexSpongeFiatShamir trailingSchedule trailingSource trailingCodec
+  Reduction.duplexSpongeFiatShamir trailingSource trailingCodec
     2 (liftM (ambient.query ()))
 
-private def runTrailingVerifier (proof : DuplexSponge.Proof UInt8 2 trailingSchedule.toProtocol) :=
-  let tr : Transcript plainRoles (Protocol.narg _) := ⟨proof, ()⟩
+private def runTrailingVerifier (proof : DuplexSponge.Proof UInt8 2 trailingProtocol) :=
+  let tr : Transcript (Protocol.narg _) := ⟨proof, ()⟩
   (simulateQ publicImpl
-    (trailingCompiled.verifier.decide () tr.path (toPlainView _ tr)).run).run #[]
+    (trailingCompiled.verifier.verify () tr).run).run #[]
 
 run_cmd do
   let (out, trace) :=
     (simulateQ (privateImpl + publicImpl) (trailingCompiled.prover () ())).run #[]
   let proof := out.1
-  unless trace == #["hash", "salt", "forward"] do
-    throwError "the prover did not stop after its last message: {trace}"
+  unless trace == #["hash", "ambient", "forward", "forward", "forward"] do
+    throwError "unexpected trailing verifier-message queries: {trace}"
   let (accepted, verifierTrace) := runTrailingVerifier proof
   unless accepted.isSome && verifierTrace == #["hash", "forward", "forward", "forward"] do
     throwError "unexpected verifier result or queries: {verifierTrace}"
@@ -165,12 +164,11 @@ run_cmd do
   unless (runTrailingVerifier forged).1.isNone do
     throwError "the trailing challenge does not depend on the absorbed message"
 
-/-! A schedule that starts with a challenge: the prover squeezes it right after the salt and
-answers with its last message, which it does not absorb. -/
+/-! When the first move is a verifier message, the prover squeezes it immediately after salting. -/
 
-private def leadingSchedule : StaticProtocol := .challenge Word (.message Word .done)
+private def leadingProtocol : Protocol := .challenge Word (.message Word fun _ => .done)
 
-private def leadingCodec : DuplexSponge.Codec leadingSchedule.toProtocol UInt8 where
+private def leadingCodec : DuplexSponge.Codec leadingProtocol UInt8 where
   messageSize _ := 1
   challengeSize _ := 1
   encode := fun ⟨node, h⟩ v =>
@@ -195,26 +193,26 @@ private def leadingCodec : DuplexSponge.Codec leadingSchedule.toProtocol UInt8 w
     | .inr ⟨⟨⟩, .inr ⟨_, node⟩⟩ => nomatch node
 
 private def leadingSource :
-    Interactive.Proof ambient leadingSchedule.toProtocol Unit (fun _ => Unit) where
-  prover _ _ := pure fun challenge => pure ⟨challenge, pure ()⟩
-  verifier.decide _ _ view :=
-    let challenge : Word := view.val.1
-    if challenge == view.val.2.1 then pure () else failure
+    Interactive.Proof ambient leadingProtocol Unit Unit where
+  prover _ _ := pure fun challenge => pure ⟨challenge, pure ((), ())⟩
+  verifier.verify _ tr :=
+    let challenge : Word := tr.1
+    if challenge == tr.2.1 then pure () else failure
 
 private def leadingCompiled :=
-  Reduction.duplexSpongeFiatShamir leadingSchedule leadingSource leadingCodec
+  Reduction.duplexSpongeFiatShamir leadingSource leadingCodec
     2 (liftM (ambient.query ()))
 
-private def runLeadingVerifier (proof : DuplexSponge.Proof UInt8 2 leadingSchedule.toProtocol) :=
-  let tr : Transcript plainRoles (Protocol.narg _) := ⟨proof, ()⟩
+private def runLeadingVerifier (proof : DuplexSponge.Proof UInt8 2 leadingProtocol) :=
+  let tr : Transcript (Protocol.narg _) := ⟨proof, ()⟩
   (simulateQ publicImpl
-    (leadingCompiled.verifier.decide () tr.path (toPlainView _ tr)).run).run #[]
+    (leadingCompiled.verifier.verify () tr).run).run #[]
 
 run_cmd do
   let (out, trace) :=
     (simulateQ (privateImpl + publicImpl) (leadingCompiled.prover () ())).run #[]
   let proof := out.1
-  unless trace == #["hash", "salt", "forward", "forward"] do
+  unless trace == #["hash", "ambient", "forward", "forward"] do
     throwError "unexpected prover queries: {trace}"
   let (accepted, verifierTrace) := runLeadingVerifier proof
   unless accepted.isSome && verifierTrace == #["hash", "forward", "forward"] do
@@ -222,6 +220,90 @@ run_cmd do
   let forged := (proof.1, ⟨⟨⟩, #v[0], ()⟩)
   unless (runLeadingVerifier forged).1.isNone do
     throwError "the verifier accepted a message that differs from the leading challenge"
+
+/-! The first prover message selects whether the reduction has a final verifier message. -/
+
+private def branchingTail : Bool → Protocol
+  | false => .done
+  | true => .challenge Word .done
+
+private def branchingProtocol : Protocol := .message Bool branchingTail
+
+private def branchWord (b : Bool) : Word := #v[if b then 13 else 12]
+
+private theorem branchWord_injective : Function.Injective branchWord := by
+  intro x y h
+  cases x <;> cases y
+  · rfl
+  · exact False.elim ((by decide : branchWord false ≠ branchWord true) h)
+  · exact False.elim ((by decide : branchWord true ≠ branchWord false) h)
+  · rfl
+
+private def branchingCodec : DuplexSponge.Codec branchingProtocol UInt8 where
+  messageSize _ := 1
+  challengeSize _ := 1
+  encode := fun ⟨node, h⟩ v =>
+    match node with
+    | .inl _ => branchWord v
+    | .inr ⟨false, node⟩ => nomatch node
+    | .inr ⟨true, .inl _⟩ => nomatch h
+    | .inr ⟨true, .inr ⟨⟨⟩, node⟩⟩ => nomatch node
+  encode_injective := fun ⟨node, h⟩ =>
+    match node with
+    | .inl _ => branchWord_injective
+    | .inr ⟨false, node⟩ => nomatch node
+    | .inr ⟨true, .inl _⟩ => nomatch h
+    | .inr ⟨true, .inr ⟨⟨⟩, node⟩⟩ => nomatch node
+  decode := fun ⟨node, h⟩ v =>
+    match node with
+    | .inl _ => nomatch h
+    | .inr ⟨false, node⟩ => nomatch node
+    | .inr ⟨true, .inl _⟩ => v
+    | .inr ⟨true, .inr ⟨⟨⟩, node⟩⟩ => nomatch node
+  decode_surjective := fun ⟨node, h⟩ =>
+    match node with
+    | .inl _ => nomatch h
+    | .inr ⟨false, node⟩ => nomatch node
+    | .inr ⟨true, .inl _⟩ => Function.surjective_id
+    | .inr ⟨true, .inr ⟨⟨⟩, node⟩⟩ => nomatch node
+
+private def branchingSource : Interactive.Reduction ambient branchingProtocol Unit Bool Word
+    Word where
+  prover _ branch := match branch with
+    | false => pure ⟨false, pure (#v[0], #v[0])⟩
+    | true => pure ⟨true, pure fun challenge => do
+      let challengeWord : Word := challenge
+      let _ ← (unifSpec + ambient).query (.inl 0)
+      let ambientWord : Vector UInt8 2 ← (unifSpec + ambient).query (.inr ())
+      pure (challengeWord, #v[challengeWord[0] + ambientWord[0]])⟩
+  verifier.verify _ tr :=
+    match tr with
+    | ⟨false, _⟩ => pure #v[0]
+    | ⟨true, challenge, _⟩ => pure challenge
+
+private def branchingCompiled := Reduction.duplexSpongeFiatShamir branchingSource branchingCodec
+  2 (liftM (ambient.query ()))
+
+run_cmd do
+  for branch in [false, true] do
+    let program := do
+      let ⟨proof, finish⟩ ← branchingCompiled.prover () branch
+      let result ← finish
+      pure (proof, result)
+    let ((proof, proverOut), proverTrace) := (simulateQ (privateImpl + publicImpl) program).run #[]
+    let tr : Transcript (Protocol.narg _) := ⟨proof, ()⟩
+    let (verified, verifierTrace) :=
+      (simulateQ publicImpl (branchingCompiled.verifier.verify () tr).run).run #[]
+    let word : Word := if branch then #v[14] else #v[0]
+    let forwardCalls := Array.replicate (if branch then 3 else 2) "forward"
+    let expectedWitness : Word := if branch then #v[21] else #v[0]
+    let terminalQueries := if branch then #["uniform", "ambient"] else #[]
+    let proofBranch : Bool := proof.2.1
+    unless proofBranch == branch && proverOut == (word, expectedWitness) && verified == some word do
+      throwError "unexpected prover output or verdict on branch {branch}"
+    unless proverTrace == #["hash", "ambient"] ++ forwardCalls ++ terminalQueries &&
+        verifierTrace == #["hash"] ++ forwardCalls do
+      throwError "unexpected oracle queries on branch {branch}: {proverTrace}, {verifierTrace}"
 
 /-! ## Simulator
 
@@ -234,40 +316,40 @@ when the programmed edges answer its forward queries, and rejects it without the
 private instance : VCVCompatible UInt8 where
 private instance : VCVCompatible Unit where
 
-private instance (c : ChallengeNode plainRoles schedule.toProtocol) :
-    DecidableEq (Interaction.TwoParty.Lens.Move plainRoles (c.val.position schedule.toProtocol)) :=
+private instance (c : ChallengeNode plainRoles protocol) :
+    DecidableEq (Interaction.TwoParty.Lens.Move plainRoles (c.val.position protocol)) :=
   match c with
   | ⟨.inr ⟨_, .inl _⟩, _⟩ => inferInstanceAs (DecidableEq Word)
 
-private instance (c : ChallengeNode plainRoles schedule.toProtocol) :
+private instance (c : ChallengeNode plainRoles protocol) :
     FinEnum (Vector UInt8 (codec.challengeSize c)) := vectorFinEnum UInt8 _
 
 private def maskedSource :
-    Interactive.Proof ambient schedule.toProtocol Unit (fun _ => UInt8) where
+    Interactive.Proof ambient protocol Unit UInt8 where
   prover _ w := do
     let r ← samplePrivateUniform UInt8
-    pure ⟨#v[r + w], pure fun challenge => pure ⟨challenge, pure ()⟩⟩
+    pure ⟨#v[r + w], pure fun challenge => pure ⟨challenge, pure ((), ())⟩⟩
   verifier := source.verifier
 
 /-- The honest-verifier view with first message `m` and challenge `c`, echoed. -/
-private def maskedView (m c : Word) : HonestVerifierView schedule.toProtocol :=
-  let tr : Transcript plainRoles schedule.toProtocol := ⟨m, c, c, ⟨⟩⟩
-  ⟨tr.path, toPlainView schedule.toProtocol tr⟩
+private def maskedView (m c : Word) : HonestVerifierView ambient protocol :=
+  let tr : Transcript protocol := ⟨m, c, c, ⟨⟩⟩
+  ⟨tr.path, ⟨tr, rfl⟩, []⟩
 
-private def maskedViewSimulator : HonestVerifierSimulator Unit schedule.toProtocol :=
+private def maskedViewSimulator : HonestVerifierSimulator ambient Unit protocol :=
   fun _ => do
     let m ← $ᵗ Word
     let c ← $ᵗ Word
-    pure (maskedView m c)
+    pure (some (maskedView m c))
 
 private def ambientImpl : QueryImpl ambient ProbComp := ⟨fun _ => $ᵗ (Vector UInt8 2)⟩
 
 private def maskedSimulator :=
-  zkSimulator (StmtIn := Unit) (U := UInt8) schedule.toProtocol codec
+  zkSimulator (StmtIn := Unit) (U := UInt8) protocol codec
     (ChallengeSampler.uniform codec) (uniformSalt 2) (.ofStateless ambientImpl)
     maskedViewSimulator
 
-private def maskedCompiled := Reduction.duplexSpongeFiatShamir schedule maskedSource codec
+private def maskedCompiled := Reduction.duplexSpongeFiatShamir maskedSource codec
   2 (liftM (uniformSalt 2))
 
 /-- `publicImpl` with the forward permutation overridden on the programmed edges. -/
@@ -281,18 +363,20 @@ private def programmedImpl (edges : List (Vector UInt8 2 × Vector UInt8 2)) :
     | q => publicImpl q
 
 private def runMaskedVerifier (edges : List (Vector UInt8 2 × Vector UInt8 2))
-    (proof : DuplexSponge.Proof UInt8 2 schedule.toProtocol) :=
-  let tr : Transcript plainRoles (Protocol.narg _) := ⟨proof, ()⟩
+    (proof : DuplexSponge.Proof UInt8 2 protocol) :=
+  let tr : Transcript (Protocol.narg _) := ⟨proof, ()⟩
   (simulateQ (programmedImpl edges)
-    (maskedCompiled.verifier.decide () tr.path (toPlainView _ tr)).run).run #[]
+    (maskedCompiled.verifier.verify () tr).run).run #[]
 
 run_cmd do
-  let ((proof, program), trace) :=
+  let (result, trace) :=
     (simulateQ (privateImpl + publicImpl) (maskedSimulator ())).run #[]
+  let some (proof, program) := result
+    | throwError "the simulator returned no proof"
   let edges := match program with
     | (_, some edges) => edges
     | _ => []
-  unless trace.contains "hash" && !trace.contains "inverse" && !trace.contains "salt" do
+  unless trace.contains "hash" && !trace.contains "inverse" && !trace.contains "ambient" do
     throwError "unexpected simulator queries: {trace}"
   let [(input, output)] := edges
     | throwError "the simulator should program exactly the challenge squeeze: {edges.length}"
@@ -308,9 +392,8 @@ run_cmd do
   unless (runMaskedVerifier [] proof).1.isNone do
     throwError "the verifier accepted the simulated proof without the programmed edges"
 
-
 /-- A zero-round simulated view has an empty path and no programmed edges. -/
-private def emptyCodec : DuplexSponge.Codec StaticProtocol.done.toProtocol UInt8 where
+private def emptyCodec : DuplexSponge.Codec Protocol.done UInt8 where
   messageSize node := nomatch node.1
   challengeSize node := nomatch node.1
   encode node := nomatch node.1
@@ -318,35 +401,76 @@ private def emptyCodec : DuplexSponge.Codec StaticProtocol.done.toProtocol UInt8
   decode node := nomatch node.1
   decode_surjective node := nomatch node.1
 
-private def emptySampler : ChallengeSampler StaticProtocol.done.toProtocol emptyCodec where
+private def emptySampler : ChallengeSampler Protocol.done emptyCodec where
   sample node := nomatch node.1
 
-private def emptyViewSimulator : HonestVerifierSimulator Unit StaticProtocol.done.toProtocol :=
-  fun _ => pure ⟨⟨⟩, toPlainView StaticProtocol.done.toProtocol ⟨⟩⟩
+private def emptyViewSimulator : HonestVerifierSimulator ambient Unit Protocol.done :=
+  fun _ =>
+    let tr : Transcript Protocol.done := ⟨⟩
+    pure (some ⟨tr.path, ⟨tr, rfl⟩, []⟩)
 
 run_cmd do
   let simulator := zkSimulator (StmtIn := Unit) (U := UInt8)
-    StaticProtocol.done.toProtocol emptyCodec emptySampler (uniformSalt 1)
+    Protocol.done emptyCodec emptySampler (uniformSalt 1)
     (.ofStateless ambientImpl) emptyViewSimulator
-  let ((proof, program), trace) := (simulateQ (privateImpl + publicImpl) (simulator ())).run #[]
+  let (result, trace) := (simulateQ (privateImpl + publicImpl) (simulator ())).run #[]
+  let some (proof, program) := result
+    | throwError "the zero-round simulator returned no proof"
   unless proof.1 == #v[0] && trace == #["uniform", "hash"] do
     throwError "unexpected zero-round simulator proof or queries: {trace}"
   match program with
   | (none, some []) => pure ()
   | _ => throwError "the zero-round simulator returned a nonempty program"
 
+/-! The simulator programs the terminal verifier message of the branch selected by the view. -/
+
+private def branchingSampler : ChallengeSampler branchingProtocol branchingCodec where
+  sample := fun ⟨node, h⟩ value =>
+    match node with
+    | .inl _ => nomatch h
+    | .inr ⟨false, node⟩ => nomatch node
+    | .inr ⟨true, .inl _⟩ => pure ⟨value, rfl⟩
+    | .inr ⟨true, .inr ⟨⟨⟩, node⟩⟩ => nomatch node
+
+private def branchingViewSimulator : HonestVerifierSimulator ambient Unit branchingProtocol :=
+  fun _ =>
+    let tr : Transcript branchingProtocol := ⟨true, #v[42], ()⟩
+    pure (some ⟨tr.path, ⟨tr, rfl⟩, []⟩)
+
+run_cmd do
+  let simulator := zkSimulator (StmtIn := Unit) (U := UInt8)
+    branchingProtocol branchingCodec branchingSampler (uniformSalt 2)
+    (.ofStateless ambientImpl) branchingViewSimulator
+  let (result, _) := (simulateQ (privateImpl + publicImpl) (simulator ())).run #[]
+  let some (proof, (none, some edges)) := result
+    | throwError "the terminal verifier message had no permutation program"
+  unless edges.length == 1 do
+    throwError "expected one programmed edge for the terminal verifier message: {edges.length}"
+  let proofBranch : Bool := proof.2.1
+  let tr : Transcript (Protocol.narg _) := ⟨proof, ()⟩
+  let (verified, trace) :=
+    (simulateQ (programmedImpl edges) (branchingCompiled.verifier.verify () tr).run).run #[]
+  unless proofBranch && verified == some (#v[42] : Word) && trace.contains "programmed" do
+    throwError "the verifier did not reconstruct the simulated terminal message: {trace}"
+
 /-! ## First hybrid
 
-The masked prover's compilation makes `⌈2/1⌉ + 1 + 1 + 1 = 5` permutation calls with salt length
-`2`, rate `1`, and one-unit encodings. Against a chooser with three public permutation queries,
-the real game and the programmed honest game are within `3/256 + 5 (2·3 + 5)/256 = 29/128`. -/
+The masked prover's compilation makes at most five permutation calls with salt length `2`,
+rate `1`, and one-unit encodings. Against a chooser with three public permutation queries,
+the real and programmed honest games are within `3/256 + 5 (2·3 + 5)/256 = 29/128`. -/
 
-private abbrev input := Oracle.PromiseRelation.ofRel (fun (_ : Unit) (_ : UInt8) => True)
+private abbrev input : Set (Unit × UInt8) := Set.univ
 
-private def sizes : schedule.Sizes := (1, (1, (1, ())))
-
-private theorem hasSizes : Codec.HasSizes schedule codec sizes :=
-  ⟨rfl, fun _ => ⟨rfl, ⟨rfl, fun _ => trivial⟩⟩⟩
+private theorem hasBudget : Codec.HasHonestBudget protocol codec 3 := by
+  refine ⟨?_, fun _ => ⟨?_, ?_, fun _ => trivial⟩⟩
+  · change 1 ≤ 3
+    decide
+  · simp only [Codec.child, codec]
+    change 1 ≤ 2
+    decide
+  · simp only [Codec.child, codec]
+    change 1 ≤ 1
+    decide
 
 private theorem card_UInt8 : Fintype.card UInt8 = 256 := by
   rw [← FinEnum.card_eq_fintypeCard, FinEnum.card_UInt8]
@@ -354,21 +478,21 @@ private theorem card_UInt8 : Fintype.card UInt8 = 256 := by
 
 private theorem firstHybrid_bound {Output : Type}
     (adv : NARG.ZKDistinguisher (ambient + duplexSpongeOracle Unit UInt8) input
-      (DuplexSponge.Proof UInt8 2 schedule.toProtocol) Output)
+      (DuplexSponge.Proof UInt8 2 protocol) Output)
     (hQ : adv.choose.IsQueryBoundP
       (fun q => publicPermutationQuery (ambient := ambient) (StmtIn := Unit) (U := UInt8) q = true)
       3) :
     discreteTVDist
       (NARG.zkRealExp maskedCompiled (idealWorldWith (.ofStateless ambientImpl)).toStatefulOracle
-        (fun _ w => w) adv)
-      (FirstHybrid.programmedHonestGame schedule codec (liftM (uniformSalt 2)) maskedSource
-        (fun _ w => w) adv (.ofStateless ambientImpl)) ≤ 29 / 128 := by
-  have h := FirstHybridBound.zkRealExp_tv_programmedHonestGame_le_bound (δ := 2) schedule codec
-    maskedSource (fun _ w => w) adv (.ofStateless ambientImpl) 3
-    (rateBlocks UInt8 2 + honestBudget UInt8 schedule sizes) hQ
-    fun stmt wit => HonestBudget.runProverFromStartTagged_bound schedule codec sizes hasSizes _
+        adv)
+      (FirstHybrid.programmedHonestGame protocol codec (liftM (uniformSalt 2)) maskedSource
+        adv (.ofStateless ambientImpl)) ≤ 29 / 128 := by
+  have h := FirstHybridBound.zkRealExp_tv_programmedHonestGame_le_bound (δ := 2) protocol codec
+    maskedSource adv (.ofStateless ambientImpl) 3
+    (rateBlocks UInt8 2 + 3) hQ
+    fun stmt wit => HonestBudget.runProverFromStartTagged_bound codec 3 hasBudget _
       stmt (maskedSource.prover stmt wit)
-  have hH : rateBlocks UInt8 2 + honestBudget UInt8 schedule sizes = 5 := rfl
+  have hH : rateBlocks UInt8 2 + 3 = 5 := rfl
   have hR : SpongeSize.R UInt8 = 1 := rfl
   have hC : SpongeSize.C UInt8 = 1 := rfl
   rw [hH, hR, hC, card_UInt8] at h

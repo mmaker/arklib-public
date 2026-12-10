@@ -1,7 +1,7 @@
 This section concerns the interaction-layer compiler of \Cref{def:dsfs_interaction_compiler}.
-Fix a reduction over a static protocol with ambient oracles, a codec over a finite alphabet
-\(\Alphabet\) with \(q=|\Alphabet|\), sponge rate \(\SpongeRate\) and capacity \(\SpongeCapacity\),
-and salt length \(\SaltLength\). The ambient oracles are answered by a stateless handler.
+Fix a reduction over a protocol tree with ambient oracles, a codec over a finite alphabet
+\(\Alphabet\) with \(q=|\Alphabet|\), sponge rate \(\SpongeRate\) and capacity
+\(\SpongeCapacity\), and salt length \(\SaltLength\).
 
 \begin{definition}[Nondegenerate static schedule]
   \label{def:dsfs_interaction_nondegenerate}
@@ -28,12 +28,13 @@ and salt length \(\SaltLength\). The ambient oracles are answered by a stateless
 
 \begin{definition}[Zero-knowledge simulator {\cite[adapted from Construction~7.5]{CO25}}]
   \label{def:dsfs_interaction_zk_simulator}
-  Sample a uniform salt and run the honest-verifier simulator on the instance. For each
-  simulated challenge, draw an encoding from the challenge sampler. Replay the simulated view
-  through a sponge whose squeezes return these encodings, and return the salt, the simulated
-  prover path, and the permutation program that makes the sponge squeeze the chosen encodings.
-  The simulated world installs the program into the sampled permutation before the
-  distinguisher resumes; installation always succeeds and overwrites conflicting entries.
+  Run the honest-verifier simulator on the instance. If it returns a view, sample a salt and
+  replay the transcript on its protocol branch. Absorb every encoded prover message. For each
+  verifier message, including a terminal one, draw a decoder preimage and program the forward
+  permutation for its squeeze. Return the salt, the prover path, and the permutation program.
+  The simulated world installs the program before the distinguisher resumes. Installation
+  always succeeds and overwrites conflicting entries. If the honest-verifier simulator fails,
+  the compiled simulator also fails.
   \lean{Interactive.DuplexSponge.ChallengeSampler, Interactive.DuplexSponge.ChallengeSampler.uniform,
     Interactive.DuplexSponge.programmedRealization, Interactive.DuplexSponge.idealWorldWith,
     Interactive.DuplexSponge.zkSimulator}
@@ -43,29 +44,29 @@ and salt length \(\SaltLength\). The ambient oracles are answered by a stateless
 
 \begin{definition}[Adaptive zero knowledge of the compiled reduction]
   \label{def:dsfs_interaction_zk}
-  The compiled reduction with salt sampler \(\mathsf{salt}\) is adaptively zero knowledge with
-  error \(\varepsilon\) against \(\PublicOracleQueryBound\) public permutation queries if, for
-  every distinguisher whose chooser, and whose chooser followed by its second stage, make at most
-  \(\PublicOracleQueryBound\) forward or inverse permutation queries, the output distributions of
-  the real experiment and of the simulated experiment with \Cref{def:dsfs_interaction_zk_simulator}
-  are within statistical distance \(\varepsilon\). The chooser outputs an instance in the promise
-  relation together with a witness. Private coins, ambient queries and hash queries are not
-  counted.
+  The chooser selects a statement and a witness in the input relation. The real experiment runs
+  the compiled prover and its terminal computation, then gives the proof to the distinguisher.
+  The simulated experiment supplies the simulator's proof and installs its oracle program.
+  A simulated failure gives the experiment result \texttt{none}. Zero knowledge with error
+  \(\varepsilon\) bounds the statistical distance between the two distributions by
+  \(\varepsilon\) for each distinguisher within the query budget. The chooser and, for each
+  proof, the combined two stages make at most \(\PublicOracleQueryBound\) forward or inverse
+  permutation queries. Hash queries, ambient queries and private coins are outside this budget.
   \lean{Interactive.DuplexSponge.uniformSalt, Interactive.DuplexSponge.publicPermutationQuery,
-    Interactive.NARG.zeroKnowledgeWith}
+    Interactive.NARG.zkProofProgram, Interactive.NARG.zeroKnowledgeWith}
   \leanok
   \uses{def:dsfs_interaction_zk_simulator, def:adaptive_zk}
 \end{definition}
 
 \begin{definition}[Honest permutation budget]
   \label{def:dsfs_interaction_honest_budget}
-  Let \(\ell_1,\dots,\ell_m\) be the encoded lengths of all moves of the schedule, prover messages
-  and verifier challenges, in order. The honest budget is
-  \(H=\lceil\SaltLength/\SpongeRate\rceil+\sum_j\lceil\ell_j/\SpongeRate\rceil\). It bounds the
-  permutation calls of the compiled prover, when every encoded length depends only on its
-  position.
-  \lean{Interactive.DuplexSponge.StaticProtocol.Sizes, Interactive.DuplexSponge.Codec.HasSizes,
-    Interactive.DuplexSponge.rateBlocks, Interactive.DuplexSponge.honestBudget,
+  An encoded move of length \(\ell\) contributes at most
+  \(\lceil\ell/\SpongeRate\rceil\) permutation calls. Suppose \(H_0\) bounds the sum of
+  these costs along every branch of the source protocol, including all verifier messages.
+  Then the compiled prover makes at most \(H=\lceil\SaltLength/\SpongeRate\rceil+H_0\)
+  permutation calls. The codec specifies each encoded length at its node, so the costs and
+  their sum can vary with the branch.
+  \lean{Interactive.DuplexSponge.Codec.HasHonestBudget, Interactive.DuplexSponge.rateBlocks,
     Interactive.DuplexSponge.HonestBudget.runProverFromStartTagged_bound}
   \leanok
   \uses{def:dsfs_interaction_compiler}
@@ -73,11 +74,11 @@ and salt length \(\SaltLength\). The ambient oracles are answered by a stateless
 
 \begin{lemma}[Real to programmed {\cite[adapted from Claims~7.6--7.8]{CO25}}]
   \label{lem:dsfs_interaction_first_hybrid}
-  In the programmed honest game, the compiled prover runs with challenge-squeeze replies that are
-  fresh uniform states, and these replies are installed into the permutation before the
-  distinguisher's second stage. If the chooser makes at most \(\PublicOracleQueryBound\) public
-  permutation queries and the honest prover makes at most \(H\) permutation calls, then the
-  statistical distance between the real experiment and the programmed honest game is at most
+  In the programmed honest game, new permutation calls during a squeeze receive fresh uniform
+  states. The game installs the resulting edges before the distinguisher's second stage.
+  Suppose the salt is uniform, the chooser makes at most \(\PublicOracleQueryBound\) public
+  permutation queries, and the honest prover makes at most \(H\) permutation calls. Then the
+  statistical distance between the real and programmed honest games is at most
   \[
     \frac{\PublicOracleQueryBound}{q^{\min\{\SaltLength,\SpongeRate\}}}
       +\frac{H(2\PublicOracleQueryBound+H)}{q^{\SpongeCapacity}}.
@@ -88,14 +89,12 @@ and salt length \(\SaltLength\). The ambient oracles are answered by a stateless
   \uses{def:dsfs_interaction_zk, def:dsfs_interaction_honest_budget, def:counted_queries}
 \end{lemma}
 \begin{proof}
-  The two games agree unless one of two bad events occurs. In a salt-prefix hit, absorbing the
-  salt replays recorded permutation edges of the chooser; this fixes the first
-  \(\min\{\SaltLength,\SpongeRate\}\) salt symbols, which a uniform salt matches with probability
-  at most \(\PublicOracleQueryBound/q^{\min\{\SaltLength,\SpongeRate\}}\). In a capacity collision,
-  a fresh answer during the honest phase repeats the capacity of an earlier endpoint. After
-  \(\PublicOracleQueryBound+j\) recorded calls at most \(2(\PublicOracleQueryBound+j)+1\) capacities
-  are forbidden, and summing over the \(H\) honest calls gives
-  \(H(2\PublicOracleQueryBound+H)/q^{\SpongeCapacity}\).
+  The two games agree except on a salt-prefix hit or a capacity collision. A chooser edge
+  matching the first honest permutation input fixes the first
+  \(\min\{\SaltLength,\SpongeRate\}\) salt symbols. The chooser has at most
+  \(\PublicOracleQueryBound\) such candidates. For a fresh answer after \(j\) honest calls,
+  there are at most \(2(\PublicOracleQueryBound+j)+1\) forbidden capacities. Summing over
+  the honest calls gives \(H(2\PublicOracleQueryBound+H)/q^{\SpongeCapacity}\).
   \leanok
 \end{proof}
 

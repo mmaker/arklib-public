@@ -28,7 +28,7 @@ threads only the ambient state. Running it agrees with the ideal-world handler.
 
 namespace Interactive.DuplexSponge.FixedWorld
 
-open OracleComp OracleSpec Oracle PermutationConditioning
+open OracleComp OracleSpec PermutationConditioning
 
 variable {ι StmtIn U : Type} {ambient : OracleSpec ι}
   [SpongeUnit U] [SpongeSize U]
@@ -117,7 +117,7 @@ auxiliary oracle of the generic permutation-programming game.
 
 namespace Interactive.DuplexSponge.FixedWorld
 
-open OracleComp OracleSpec Oracle MeasureTheory PermutationTrace
+open OracleComp OracleSpec MeasureTheory PermutationTrace
 open scoped ENNReal
 
 variable {ι StmtIn U : Type} {ambient : OracleSpec ι}
@@ -183,7 +183,7 @@ to arbitrary adaptive source computations by `simulateQ_StateT_compose`.
 
 namespace Interactive.DuplexSponge.FixedWorld
 
-open OracleComp OracleSpec Oracle
+open OracleComp OracleSpec
 
 variable {ι StmtIn U : Type} {ambient : OracleSpec ι}
   [SpongeUnit U] [SpongeSize U]
@@ -269,7 +269,7 @@ and answers the program against it, retaining the permutation.
 
 namespace Interactive.DuplexSponge.FixedWorld
 
-open OracleComp OracleSpec Oracle PermutationProgramming
+open OracleComp OracleSpec PermutationProgramming
 
 variable {ι StmtIn U : Type} {ambient : OracleSpec ι}
   [SpongeUnit U] [SpongeSize U]

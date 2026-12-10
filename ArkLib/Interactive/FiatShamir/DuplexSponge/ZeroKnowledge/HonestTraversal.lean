@@ -266,27 +266,30 @@ private theorem squeeze_invariant (hProg : h1.programmed = [])
       subst hz
       exact hinv
   | n + 1, sp, s, h, f, hinv, z, hz => by
-      simp only [DuplexSponge.squeeze] at hz
-      split_ifs at hz with hS
+      simp only [DuplexSponge.squeeze, simulateQ_bind, StateT.run_bind, mem_support_bind_iff,
+        simulateQ_pure, StateT.run_pure, mem_support_pure_iff] at hz
+      obtain ⟨w, hw, v, hv, rfl⟩ := hz
+      simp only [DuplexSponge.squeezeOne] at hw
+      split_ifs at hw with hS
       · simp only [simulateQ_bind, StateT.run_bind, mem_support_bind_iff, simulateQ_pure,
-          StateT.run_pure, support_pure, Set.mem_singleton_iff, exists_eq_left] at hz
-        obtain ⟨w, hw, v, hv, rfl⟩ := hz
-        replace hw : w ∈ support ((forwardMonitor auxImpl .program sp.state).run (s, h, f)) := by
-          simpa using hw
+          StateT.run_pure, mem_support_pure_iff, LawfulMonad.pure_bind] at hw
+        obtain ⟨r, hr, rfl⟩ := hw
+        replace hr : r ∈ support ((forwardMonitor auxImpl .program sp.state).run (s, h, f)) := by
+          simpa using hr
         have hready : f = true ∨ (h = h1 ∧ sp.state.toList.take W.length = W) ∨
             HonestFreshness.Invariant h capacity sp.state := by
           rcases hinv with hf | ⟨rfl, hpre⟩ | hinv
           · exact Or.inl hf
           · exact Or.inr (Or.inl ⟨rfl, hpre.ready⟩)
           · exact Or.inr (Or.inr hinv)
-        have hstep := step_invariant auxImpl h1 W hProg hfresh .program sp.state s h f hready hw
-        refine squeeze_invariant hProg hfresh n _ w.2.1 w.2.2.1 w.2.2.2 ?_ v hv
+        have hstep := step_invariant auxImpl h1 W hProg hfresh .program sp.state s h f hready hr
+        refine squeeze_invariant hProg hfresh n _ r.2.1 r.2.2.1 r.2.2.2 ?_ v hv
         rcases hstep with hf | hinv'
         · exact Or.inl hf
         · exact Or.inr (Or.inr hinv')
-      · simp only [simulateQ_bind, StateT.run_bind, mem_support_bind_iff, simulateQ_pure,
-          StateT.run_pure, support_pure, Set.mem_singleton_iff, exists_eq_left] at hz
-        obtain ⟨v, hv, rfl⟩ := hz
+      · simp only [LawfulMonad.pure_bind, simulateQ_pure, StateT.run_pure,
+          mem_support_pure_iff] at hw
+        subst w
         refine squeeze_invariant hProg hfresh n _ s h f ?_ v hv
         rcases hinv with hf | ⟨rfl, hpre⟩ | hinv
         · exact Or.inl hf
@@ -428,27 +431,34 @@ theorem eq_of_mem_support_pure_run {spec : OracleSpec ι} {S α : Type}
 variable (h1 : CapacityMonitor.History (CanonicalSpongeState U)) (W : List U)
 
 open Interaction in
-/-- The monitored tagged prover keeps the traversal invariant to its end. -/
+/-- The monitored tagged prover keeps the sponge invariant through every move and its terminal
+computation. The terminal computation only uses auxiliary queries. -/
 private theorem tagged_invariant (hProg : h1.programmed = [])
     (hfresh : ∀ e ∈ h1.original, e.1.toList.take W.length ≠ W)
-    (hW : W.length ≤ SpongeSize.R U) (schedule : StaticProtocol) :
-    ∀ (codec : Codec schedule.toProtocol U)
-      {ProverOut : Transcript plainRoles schedule.toProtocol → Type}
-      (prover : Prover plainRoles (unifSpec + ambient) schedule.toProtocol ProverOut)
+    (hW : W.length ≤ SpongeSize.R U) {Out : Type} (protocol : Protocol) :
+    ∀ (codec : Codec protocol U)
+      (prover : ProverStrategy (unifSpec + ambient) protocol (fun _ => Out))
       (sp : CanonicalDuplexSponge U) (s : σ)
       (h : CapacityMonitor.History (CanonicalSpongeState U)) (f : Bool),
       Inv h1 W h f sp [] →
       ∀ z ∈ support ((simulateQ (CapacityMonitor.monitor auxImpl capacity)
-        (TaggedProver.runProverSpongeTagged (StmtIn := StmtIn) schedule codec prover
+        (TaggedProver.runProverSpongeTagged (StmtIn := StmtIn) protocol codec prover
           sp)).run (s, h, f)), Final h1 z.2.2.1 z.2.2.2 := by
-  induction schedule with
-  | done =>
-      intro codec ProverOut prover sp s h f hinv z hz
-      rw [TaggedProver.runProverSpongeTagged] at hz
-      obtain rfl := eq_of_mem_support_pure_run _ _ _ hz
-      exact hinv.final
-  | message X tail ih =>
-      intro codec ProverOut prover sp s h f hinv z hz
+  induction protocol using PFunctor.FreeM.rec with
+  | pure _ =>
+    intro codec prover sp s h f hinv z hz
+    simp only [TaggedProver.runProverSpongeTagged, simulateQ_bind, StateT.run_bind,
+      mem_support_bind_iff] at hz
+    obtain ⟨u, hu, hz⟩ := hz
+    have hs := monitor_left_run auxImpl (allQueries_route_left (allQueries_liftAmbient _))
+      s h f hu
+    obtain rfl := eq_of_mem_support_pure_run _ _ _ hz
+    rw [hs]
+    exact hinv.final
+  | liftBind a rest ih =>
+    cases a with
+    | message X =>
+      intro codec prover sp s h f hinv z hz
       simp only [TaggedProver.runProverSpongeTagged, simulateQ_bind, StateT.run_bind,
         mem_support_bind_iff] at hz
       obtain ⟨w, hw, hz⟩ := hz
@@ -456,42 +466,32 @@ private theorem tagged_invariant (hProg : h1.programmed = [])
         (allQueries_route_left (allQueries_liftAmbient _)) s h f hw
       obtain ⟨⟨message, nextProver⟩, s', h', f'⟩ := w
       obtain ⟨rfl, rfl⟩ : h = h' ∧ f = f' := by simpa [eq_comm] using hw2
-      split_ifs at hz with hc
-      · simp only [simulateQ_bind, StateT.run_bind, mem_support_bind_iff] at hz
-        obtain ⟨v, hv, hz⟩ := hz
-        rw [monitor_route_forward] at hv
-        have hv' := absorb_invariant auxImpl h1 W hProg hfresh hW _ sp s' h f
-          (Inv.of_nil hinv _) v hv
-        obtain ⟨u, hu, hz⟩ := hz
-        have hfin := ih _ _ _ _ _ _ hv' u hu
-        obtain rfl := eq_of_mem_support_pure_run _ _ _ hz
-        exact hfin
-      · simp only [simulateQ_bind, StateT.run_bind, LawfulMonad.pure_bind,
-          mem_support_bind_iff] at hz
-        obtain ⟨u, hu, hz⟩ := hz
-        have hfin := ih _ _ _ _ _ _ hinv u hu
-        obtain rfl := eq_of_mem_support_pure_run _ _ _ hz
-        exact hfin
-  | challenge C tail ih =>
-      intro codec ProverOut prover sp s h f hinv z hz
-      rw [TaggedProver.runProverSpongeTagged] at hz
-      split at hz
-      · obtain rfl := eq_of_mem_support_pure_run _ _ _ hz
-        exact hinv.final
-      · simp only [simulateQ_bind, StateT.run_bind, mem_support_bind_iff] at hz
-        obtain ⟨w, hw, hz⟩ := hz
-        have hw2 := monitor_left_run auxImpl
-          (allQueries_route_left (allQueries_liftAmbient _)) s h f hw
-        obtain ⟨continuations, s', h', f'⟩ := w
-        obtain ⟨rfl, rfl⟩ : h = h' ∧ f = f' := by simpa [eq_comm] using hw2
-        obtain ⟨v, hv, hz⟩ := hz
-        rw [monitor_routeProgram_forward] at hv
-        have hv' := squeeze_invariant auxImpl h1 W hProg hfresh _ sp s' h f hinv v hv
-        obtain ⟨⟨encoded, next⟩, s'', h'', f''⟩ := v
-        obtain ⟨u, hu, hz⟩ := hz
-        have hfin := ih _ _ _ _ _ _ hv' u hu
-        obtain rfl := eq_of_mem_support_pure_run _ _ _ hz
-        exact hfin
+      simp only [simulateQ_bind, StateT.run_bind, mem_support_bind_iff] at hz
+      obtain ⟨v, hv, hz⟩ := hz
+      rw [monitor_route_forward] at hv
+      have hv' := absorb_invariant auxImpl h1 W hProg hfresh hW _ sp s' h f
+        (Inv.of_nil hinv _) v hv
+      obtain ⟨u, hu, hz⟩ := hz
+      obtain ⟨⟨path, out⟩, s'', h'', f''⟩ := u
+      obtain rfl := eq_of_mem_support_pure_run _ _ _ hz
+      exact ih message _ _ _ _ _ _ hv' _ hu
+    | challenge C =>
+      intro codec prover sp s h f hinv z hz
+      simp only [TaggedProver.runProverSpongeTagged, simulateQ_bind, StateT.run_bind,
+        mem_support_bind_iff] at hz
+      obtain ⟨w, hw, hz⟩ := hz
+      have hw2 := monitor_left_run auxImpl
+        (allQueries_route_left (allQueries_liftAmbient _)) s h f hw
+      obtain ⟨continuations, s', h', f'⟩ := w
+      obtain ⟨rfl, rfl⟩ : h = h' ∧ f = f' := by simpa [eq_comm] using hw2
+      obtain ⟨v, hv, hz⟩ := hz
+      rw [monitor_routeProgram_forward] at hv
+      have hv' := squeeze_invariant auxImpl h1 W hProg hfresh _ sp s' h f hinv v hv
+      obtain ⟨⟨encoded, next⟩, s'', h'', f''⟩ := v
+      obtain ⟨u, hu, hz⟩ := hz
+      obtain ⟨⟨path, out⟩, s''', h''', f'''⟩ := u
+      obtain rfl := eq_of_mem_support_pure_run _ _ _ hz
+      exact ih () _ _ _ _ _ _ hv' _ hu
 
 /-- A monitored sponge start has its cursors at their initial positions. -/
 theorem start_cursors (stmt : StmtIn)
@@ -511,19 +511,17 @@ open Interaction in
 /-- The tagged honest prover from its start, after a chooser history without programmed edges:
 the flag is raised, the first salt block repeats a chooser input, or the traversal invariant
 holds at the end. -/
-theorem fromStart_final {δ : Nat} (schedule : StaticProtocol)
-    (codec : Codec schedule.toProtocol U)
+theorem fromStart_final {δ : Nat} {protocol : Protocol} {Out : Type}
+    (codec : Codec protocol U)
     (sampleSalt : OracleComp (unifSpec + ambient) (Vector U δ)) (stmt : StmtIn)
-    {ProverOut : Transcript plainRoles schedule.toProtocol → Type}
-    (prover : Prover plainRoles (unifSpec + ambient) schedule.toProtocol ProverOut) (s : σ)
+    (prover : ProverStrategy (unifSpec + ambient) protocol (fun _ => Out)) (s : σ)
     (hProg : h1.programmed = [])
-    {z : Proof U δ schedule.toProtocol × σ × CapacityMonitor.History (CanonicalSpongeState U) ×
-      Bool}
+    {z : (Proof U δ protocol × Out) × σ ×
+      CapacityMonitor.History (CanonicalSpongeState U) × Bool}
     (hz : z ∈ support ((simulateQ (CapacityMonitor.monitor auxImpl capacity)
-      (TaggedProver.runProverFromStartTagged schedule codec sampleSalt stmt
-        prover)).run (s, h1, false))) :
+      (TaggedProver.runProverFromStartTagged codec sampleSalt stmt prover)).run (s, h1, false))) :
     (∃ e ∈ h1.original, e.1.toList.take (min δ (SpongeSize.R U)) =
-      z.1.1.toList.take (min δ (SpongeSize.R U))) ∨ Final h1 z.2.2.1 z.2.2.2 := by
+      z.1.1.1.toList.take (min δ (SpongeSize.R U))) ∨ Final h1 z.2.2.1 z.2.2.2 := by
   simp only [TaggedProver.runProverFromStartTagged, simulateQ_bind, StateT.run_bind,
     mem_support_bind_iff] at hz
   obtain ⟨a, ha, b, hb, c, hc, d, hd, hz⟩ := hz
@@ -536,6 +534,7 @@ theorem fromStart_final {δ : Nat} (schedule : StaticProtocol)
     false hb
   obtain ⟨salt, s1, h2, f2⟩ := b
   obtain ⟨rfl, rfl⟩ : h1 = h2 ∧ false = f2 := by simpa [eq_comm] using hb2
+  obtain ⟨⟨path, out⟩, s3, h3, f3⟩ := d
   obtain rfl := eq_of_mem_support_pure_run _ _ _ hz
   by_cases hsalt : ∃ e ∈ h1.original, e.1.toList.take (min δ (SpongeSize.R U)) =
       salt.toList.take (min δ (SpongeSize.R U))
@@ -561,7 +560,7 @@ theorem fromStart_final {δ : Nat} (schedule : StaticProtocol)
       exact List.take_prefix _ _
   rw [monitor_route_forward] at hc
   have hc' := absorb_invariant auxImpl h1 W hProg hfresh hW _ sp0 s1 h1 false hinit c hc
-  exact tagged_invariant auxImpl h1 W hProg hfresh hW schedule codec prover _ _ _ _ hc' d hd
+  exact tagged_invariant auxImpl h1 W hProg hfresh hW protocol codec prover _ _ _ _ hc' _ hd
 
 end Tagged
 
@@ -611,17 +610,16 @@ theorem squeeze_from_ready
 /-- Finish a tagged prover after the first fresh call using the unchanged native traversal. -/
 theorem tagged_from_ready
     (auxImpl : QueryImpl (TaggedProver.Full ambient StmtIn U) (StateT σ ProbComp))
-    (schedule : StaticProtocol) (codec : Codec schedule.toProtocol U)
-    {ProverOut : Transcript plainRoles schedule.toProtocol → Type}
-    (prover : Prover plainRoles (unifSpec + ambient) schedule.toProtocol ProverOut)
+    {Out : Type} (protocol : Protocol) (codec : Codec protocol U)
+    (prover : ProverStrategy (unifSpec + ambient) protocol (fun _ => Out))
     (sp : CanonicalDuplexSponge U) (s : σ) (h : History) (f : Bool)
     (hinv : Inv (emptyHistory State) [] h f sp [])
-    {z : Path schedule.toProtocol × σ × History × Bool}
+    {z : (Path protocol × Out) × σ × History × Bool}
     (hz : z ∈ support ((simulateQ (CapacityMonitor.monitor auxImpl capacity)
-        (TaggedProver.runProverSpongeTagged (StmtIn := StmtIn) schedule codec prover sp)).run
+        (TaggedProver.runProverSpongeTagged (StmtIn := StmtIn) protocol codec prover sp)).run
           (s, h, f))) :
     Final (emptyHistory State) z.2.2.1 z.2.2.2 :=
   tagged_invariant auxImpl (emptyHistory State) [] rfl (by simp [emptyHistory]) (by simp)
-    schedule codec prover sp s h f hinv z hz
+    protocol codec prover sp s h f hinv z hz
 
 end Interactive.DuplexSponge.HonestTraversal
