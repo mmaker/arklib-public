@@ -77,6 +77,9 @@ home_page/            site assets and assembled website root
   (`Legacy/PureSlots.lean`). Its acceptance tests live in `ArkLibTest/Interactive/`.
   `FiatShamir/DuplexSponge/` compiles general protocol trees into salted non-interactive
   reductions. See the [interaction-layer DSFS compiler](fiat-shamir.md#interaction-layer-duplex-sponge-compiler).
+  The zero-knowledge simulator lives in `Simulator.lean` and `Programming.lean`, with the
+  first hybrid under `ZeroKnowledge/`. The hybrid uses the lazy permutation trace in
+  `ArkLib/Security/PermutationProgramming/PermutationTrace.lean`.
 - `ProofSystem/Sumcheck/` contains native Sumcheck statements and arithmetic (`Types`,
   `IndexedDomain`), its fixed protocol (`Tree`), and its indexed verifier and round-by-round proof
   (`Indexed`). `Soundness` derives full-run bounds over arbitrary maps and lists, including

@@ -306,4 +306,198 @@ run_cmd do
         verifierTrace == #["hash"] ++ forwardCalls do
       throwError "unexpected oracle queries on branch {branch}: {proverTrace}, {verifierTrace}"
 
+/-! ## Simulator
+
+`maskedSource` masks a witness byte with a private uniform byte, sends it, and echoes the
+challenge. Its honest-verifier view is a uniform first message and a uniform challenge sent
+twice, so `maskedViewSimulator` samples it from the statement alone. `zkSimulator` compiles the
+simulated view into a proof and a permutation program; the compiled verifier accepts the proof
+when the programmed edges answer its forward queries, and rejects it without them. -/
+
+private instance : VCVCompatible UInt8 where
+private instance : VCVCompatible Unit where
+
+private instance (c : ChallengeNode plainRoles protocol) :
+    DecidableEq (Interaction.TwoParty.Lens.Move plainRoles (c.val.position protocol)) :=
+  match c with
+  | ⟨.inr ⟨_, .inl _⟩, _⟩ => inferInstanceAs (DecidableEq Word)
+
+private instance (c : ChallengeNode plainRoles protocol) :
+    FinEnum (Vector UInt8 (codec.challengeSize c)) := vectorFinEnum UInt8 _
+
+private def maskedSource :
+    Interactive.Proof ambient protocol Unit UInt8 where
+  prover _ w := do
+    let r ← samplePrivateUniform UInt8
+    pure ⟨#v[r + w], pure fun challenge => pure ⟨challenge, pure ((), ())⟩⟩
+  verifier := source.verifier
+
+/-- The honest-verifier view with first message `m` and challenge `c`, echoed. -/
+private def maskedView (m c : Word) : HonestVerifierView ambient protocol :=
+  let tr : Transcript protocol := ⟨m, c, c, ⟨⟩⟩
+  ⟨tr.path, ⟨tr, rfl⟩, []⟩
+
+private def maskedViewSimulator : HonestVerifierSimulator ambient Unit protocol :=
+  fun _ => do
+    let m ← $ᵗ Word
+    let c ← $ᵗ Word
+    pure (some (maskedView m c))
+
+private def ambientImpl : QueryImpl ambient ProbComp := ⟨fun _ => $ᵗ (Vector UInt8 2)⟩
+
+private def maskedSimulator :=
+  zkSimulator (StmtIn := Unit) (U := UInt8) protocol codec
+    (ChallengeSampler.uniform codec) (uniformSalt 2) (.ofStateless ambientImpl)
+    maskedViewSimulator
+
+private def maskedCompiled := Reduction.duplexSpongeFiatShamir maskedSource codec
+  2 (liftM (uniformSalt 2))
+
+/-- `publicImpl` with the forward permutation overridden on the programmed edges. -/
+private def programmedImpl (edges : List (Vector UInt8 2 × Vector UInt8 2)) :
+    QueryImpl (ambient + duplexSpongeOracle Unit UInt8) (StateM Log) where
+  toFun
+    | .inr (.inr (.inl s)) => fun log =>
+        match edges.lookup s with
+        | some t => (t, log.push "programmed")
+        | none => (s.map (· + 1), log.push "forward")
+    | q => publicImpl q
+
+private def runMaskedVerifier (edges : List (Vector UInt8 2 × Vector UInt8 2))
+    (proof : DuplexSponge.Proof UInt8 2 protocol) :=
+  let tr : Transcript (Protocol.narg _) := ⟨proof, ()⟩
+  (simulateQ (programmedImpl edges)
+    (maskedCompiled.verifier.verify () tr).run).run #[]
+
+run_cmd do
+  let (result, trace) :=
+    (simulateQ (privateImpl + publicImpl) (maskedSimulator ())).run #[]
+  let some (proof, program) := result
+    | throwError "the simulator returned no proof"
+  let edges := match program with
+    | (_, some edges) => edges
+    | _ => []
+  unless trace.contains "hash" && !trace.contains "inverse" && !trace.contains "ambient" do
+    throwError "unexpected simulator queries: {trace}"
+  let [(input, output)] := edges
+    | throwError "the simulator should program exactly the challenge squeeze: {edges.length}"
+  let realization : DuplexSpongeOracleFamily Unit UInt8 :=
+    (⟨fun _ => #v[0]⟩, Equiv.refl _)
+  let installed := programmedRealization realization edges
+  unless Id.run (installed.realizationAnswer (.inr (.inl input))) == output &&
+      Id.run (installed.realizationAnswer (.inr (.inr output))) == input do
+    throwError "the installed program returned inconsistent forward or inverse answers"
+  let (accepted, verifierTrace) := runMaskedVerifier edges proof
+  unless accepted.isSome && verifierTrace.contains "programmed" do
+    throwError "the verifier rejected the simulated proof: {verifierTrace}"
+  unless (runMaskedVerifier [] proof).1.isNone do
+    throwError "the verifier accepted the simulated proof without the programmed edges"
+
+/-- A zero-round simulated view has an empty path and no programmed edges. -/
+private def emptyCodec : DuplexSponge.Codec Protocol.done UInt8 where
+  messageSize node := nomatch node.1
+  challengeSize node := nomatch node.1
+  encode node := nomatch node.1
+  encode_injective node := nomatch node.1
+  decode node := nomatch node.1
+  decode_surjective node := nomatch node.1
+
+private def emptySampler : ChallengeSampler Protocol.done emptyCodec where
+  sample node := nomatch node.1
+
+private def emptyViewSimulator : HonestVerifierSimulator ambient Unit Protocol.done :=
+  fun _ =>
+    let tr : Transcript Protocol.done := ⟨⟩
+    pure (some ⟨tr.path, ⟨tr, rfl⟩, []⟩)
+
+run_cmd do
+  let simulator := zkSimulator (StmtIn := Unit) (U := UInt8)
+    Protocol.done emptyCodec emptySampler (uniformSalt 1)
+    (.ofStateless ambientImpl) emptyViewSimulator
+  let (result, trace) := (simulateQ (privateImpl + publicImpl) (simulator ())).run #[]
+  let some (proof, program) := result
+    | throwError "the zero-round simulator returned no proof"
+  unless proof.1 == #v[0] && trace == #["uniform", "hash"] do
+    throwError "unexpected zero-round simulator proof or queries: {trace}"
+  match program with
+  | (none, some []) => pure ()
+  | _ => throwError "the zero-round simulator returned a nonempty program"
+
+/-! The simulator programs the terminal verifier message of the branch selected by the view. -/
+
+private def branchingSampler : ChallengeSampler branchingProtocol branchingCodec where
+  sample := fun ⟨node, h⟩ value =>
+    match node with
+    | .inl _ => nomatch h
+    | .inr ⟨false, node⟩ => nomatch node
+    | .inr ⟨true, .inl _⟩ => pure ⟨value, rfl⟩
+    | .inr ⟨true, .inr ⟨⟨⟩, node⟩⟩ => nomatch node
+
+private def branchingViewSimulator : HonestVerifierSimulator ambient Unit branchingProtocol :=
+  fun _ =>
+    let tr : Transcript branchingProtocol := ⟨true, #v[42], ()⟩
+    pure (some ⟨tr.path, ⟨tr, rfl⟩, []⟩)
+
+run_cmd do
+  let simulator := zkSimulator (StmtIn := Unit) (U := UInt8)
+    branchingProtocol branchingCodec branchingSampler (uniformSalt 2)
+    (.ofStateless ambientImpl) branchingViewSimulator
+  let (result, _) := (simulateQ (privateImpl + publicImpl) (simulator ())).run #[]
+  let some (proof, (none, some edges)) := result
+    | throwError "the terminal verifier message had no permutation program"
+  unless edges.length == 1 do
+    throwError "expected one programmed edge for the terminal verifier message: {edges.length}"
+  let proofBranch : Bool := proof.2.1
+  let tr : Transcript (Protocol.narg _) := ⟨proof, ()⟩
+  let (verified, trace) :=
+    (simulateQ (programmedImpl edges) (branchingCompiled.verifier.verify () tr).run).run #[]
+  unless proofBranch && verified == some (#v[42] : Word) && trace.contains "programmed" do
+    throwError "the verifier did not reconstruct the simulated terminal message: {trace}"
+
+/-! ## First hybrid
+
+The masked prover's compilation makes at most five permutation calls with salt length `2`,
+rate `1`, and one-unit encodings. Against a chooser with three public permutation queries,
+the real and programmed honest games are within `3/256 + 5 (2·3 + 5)/256 = 29/128`. -/
+
+private abbrev input : Set (Unit × UInt8) := Set.univ
+
+private theorem hasBudget : Codec.HasHonestBudget protocol codec 3 := by
+  refine ⟨?_, fun _ => ⟨?_, ?_, fun _ => trivial⟩⟩
+  · change 1 ≤ 3
+    decide
+  · simp only [Codec.child, codec]
+    change 1 ≤ 2
+    decide
+  · simp only [Codec.child, codec]
+    change 1 ≤ 1
+    decide
+
+private theorem card_UInt8 : Fintype.card UInt8 = 256 := by
+  rw [← FinEnum.card_eq_fintypeCard, FinEnum.card_UInt8]
+  rfl
+
+private theorem firstHybrid_bound {Output : Type}
+    (adv : NARG.ZKDistinguisher (ambient + duplexSpongeOracle Unit UInt8) input
+      (DuplexSponge.Proof UInt8 2 protocol) Output)
+    (hQ : adv.choose.IsQueryBoundP
+      (fun q => publicPermutationQuery (ambient := ambient) (StmtIn := Unit) (U := UInt8) q = true)
+      3) :
+    discreteTVDist
+      (NARG.zkRealExp maskedCompiled (idealWorldWith (.ofStateless ambientImpl)).toStatefulOracle
+        adv)
+      (FirstHybrid.programmedHonestGame protocol codec (liftM (uniformSalt 2)) maskedSource
+        adv (.ofStateless ambientImpl)) ≤ 29 / 128 := by
+  have h := FirstHybridBound.zkRealExp_tv_programmedHonestGame_le_bound (δ := 2) protocol codec
+    maskedSource adv (.ofStateless ambientImpl) 3
+    (rateBlocks UInt8 2 + 3) hQ
+    fun stmt wit => HonestBudget.runProverFromStartTagged_bound codec 3 hasBudget _
+      stmt (maskedSource.prover stmt wit)
+  have hH : rateBlocks UInt8 2 + 3 = 5 := rfl
+  have hR : SpongeSize.R UInt8 = 1 := rfl
+  have hC : SpongeSize.C UInt8 = 1 := rfl
+  rw [hH, hR, hC, card_UInt8] at h
+  refine h.trans (le_of_eq ?_)
+  norm_num
+
 end Interactive.Tests.DuplexSpongeFiatShamir

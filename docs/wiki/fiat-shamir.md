@@ -254,3 +254,26 @@ available to the adversary, which also includes the inverse permutation. Both pr
 use the sponge and oracle specifications in `ArkLib/Security/DuplexSponge/`.
 
 The completeness theorems above apply to the legacy compiler.
+
+### Zero-knowledge simulator and first hybrid
+
+`Interactive.DuplexSponge.zkSimulator` in `Simulator.lean` implements the simulator of
+[CO25, Construction 7.5]. It takes an honest-verifier simulator, a salt sampler, and a
+`ChallengeSampler` for decoder fibers. From a successful view, it replays the actual protocol
+branch, absorbs the encoded prover messages, and samples a decoder preimage for each verifier
+message. It returns the proof and the forward permutation program, including the edges for
+terminal verifier messages. It propagates a failed source simulation as `none`.
+`programmedRealization` installs the edges in order and overwrites conflicting entries.
+
+The programmable world is used by `Interactive.NARG.zkSimExp`. The corresponding real
+experiment runs the honest prover's terminal computation before the distinguisher's second
+stage. The two stages of the distinguisher share one world. The query bound counts the
+forward and inverse permutation slots.
+
+`FirstHybridBound.zkRealExp_tv_programmedHonestGame_le_bound` bounds the real experiment
+against the programmed honest game. With a uniform salt, the bound is
+`Q / |U|^(min δ R) + H (2Q + H) / |U|^C`, where `Q` bounds the chooser's permutation
+queries and `H` bounds the honest prover's. `Codec.HasHonestBudget` bounds the rate blocks
+along every protocol branch. `HonestBudget.runProverFromStartTagged_bound` adds
+`⌈δ / R⌉` for the salt. The lazy permutation trace is in
+`ArkLib/Security/PermutationProgramming/PermutationTrace.lean`.

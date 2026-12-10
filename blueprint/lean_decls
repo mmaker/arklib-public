@@ -162,7 +162,7 @@ IP.srSoundness
 Interactive.DuplexSponge.ChallengeSampler
 Interactive.DuplexSponge.ChallengeSampler.uniform
 Interactive.DuplexSponge.Codec
-Interactive.DuplexSponge.Codec.HasSizes
+Interactive.DuplexSponge.Codec.HasHonestBudget
 Interactive.DuplexSponge.FirstHybrid.programmedHonestGame
 Interactive.DuplexSponge.FirstHybridBound.zkRealExp_tv_programmedHonestGame_le_bound
 Interactive.DuplexSponge.HonestBudget.runProverFromStartTagged_bound
@@ -170,7 +170,6 @@ Interactive.DuplexSponge.Reduction.duplexSpongeFiatShamir
 Interactive.DuplexSponge.Verifier.duplexSpongeFiatShamir
 Interactive.DuplexSponge.Verifier.duplexSpongeFiatShamirForward
 Interactive.DuplexSponge.completeFromStart
-Interactive.DuplexSponge.honestBudget
 Interactive.DuplexSponge.idealWorldWith
 Interactive.DuplexSponge.programmedRealization
 Interactive.DuplexSponge.publicPermutationQuery
@@ -182,6 +181,7 @@ Interactive.KnowledgeStateFunction.LocallyBounded
 Interactive.MeasuredKnowledgeStateFunction
 Interactive.MeasuredKnowledgeStateFunction.stateRestoration_oracle_knowledge_soundness_nonuniform
 Interactive.NARG.zeroKnowledgeWith
+Interactive.NARG.zkProofProgram
 Interactive.StateRestoration.Key
 Interactive.StateRestoration.closedVerificationGame
 Interactive.StateRestoration.oracleSpec
